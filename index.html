@@ -163,6 +163,59 @@
   .resultado-cidade:active { background: rgba(140, 150, 255, 0.12); }
   a.link { color: var(--azul); }
 
+
+  /* Piano e metrônomo */
+  .piano-wrap { padding: 8px 0 20px; display: flex; flex-direction: column; }
+  .piano-estado { margin: 4px 16px 8px; font-size: 13px; color: var(--suave); text-align: center; min-height: 18px; }
+  .piano-estado.erro { color: var(--erro); }
+  .barra-carga { margin: 0 16px 8px; height: 4px; border-radius: 2px; background: rgba(255,255,255,0.08); overflow: hidden; }
+  .barra-carga span { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--roxo), var(--azul)); transition: width .15s; }
+  .teclado-area { position: relative; width: 100%; height: 230px; overflow: hidden; touch-action: none; background: #05050d;
+    border-top: 1px solid var(--borda); border-bottom: 1px solid var(--borda); }
+  .teclado { position: absolute; top: 0; left: 0; height: 100%; will-change: transform; }
+  .tecla { position: absolute; top: 0; box-sizing: border-box; display: flex; align-items: flex-end; justify-content: center; }
+  .tecla .rot { pointer-events: none; font-size: 10px; margin-bottom: 8px; }
+  .tecla.branca { height: 100%; background: linear-gradient(180deg, #f1f2fa, #dfe1f1 85%, #c9cce3); border: 1px solid #8b8fb0; border-radius: 0 0 7px 7px; color: #4a4f78; z-index: 1; }
+  .tecla.preta { height: 62%; background: linear-gradient(180deg, #1b1b2c, #07070e); border: 1px solid #000; border-radius: 0 0 6px 6px; color: #aab; z-index: 2; box-shadow: 0 3px 6px rgba(0,0,0,.6); }
+  .tecla.preta .rot { font-size: 8px; margin-bottom: 6px; }
+  .tecla.branca.ativa { background: linear-gradient(180deg, #b9c4ff, #8fa0ff); box-shadow: inset 0 0 14px rgba(110,100,255,.8); }
+  .tecla.preta.ativa { background: linear-gradient(180deg, #5a4bd0, #2b2490); box-shadow: 0 0 12px rgba(110,100,255,.9); }
+  .tecla.destaque { background: linear-gradient(180deg, #a5f0ff, #5fd2ff) !important; box-shadow: 0 0 14px rgba(79,216,255,.8); }
+  .tecla.preta.destaque { background: linear-gradient(180deg, #2a7fb0, #144a73) !important; }
+  .nav-teclado { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; padding: 10px 14px 0; }
+  .pos-rotulo { text-align: center; font-size: 12px; color: var(--suave); padding: 2px 0 6px; }
+  .btn-peq { padding: 10px 14px; font-size: 14px; border: 1px solid var(--borda); border-radius: 12px; background: rgba(255,255,255,0.04); min-height: 44px; }
+  .btn-peq:active { background: rgba(140,150,255,.18); }
+  .btn-peq.cheio { flex: 1; }
+  .btn-peq[aria-pressed="true"] { border-color: transparent; background: linear-gradient(90deg, #7a4dff, #3d7dff); color: #fff; }
+  #btn-sustain { margin: 4px 14px 10px; padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; font-size: 15px;
+    border: 1px solid var(--borda); border-radius: 14px; background: rgba(255,255,255,0.04); min-height: 52px; }
+  #btn-sustain strong { color: var(--suave); font-weight: 600; }
+  #btn-sustain[aria-pressed="true"] { border-color: transparent; background: linear-gradient(90deg, rgba(122,77,255,.55), rgba(61,125,255,.55)); box-shadow: 0 0 16px rgba(110,100,255,.55); }
+  #btn-sustain[aria-pressed="true"] strong { color: #fff; }
+  .grupo { margin: 0 14px 10px; border: 1px solid var(--borda); border-radius: 14px; background: rgba(255,255,255,0.03); padding: 0 14px 12px; }
+  .grupo summary { padding: 14px 0; font-size: 15px; font-weight: 600; cursor: pointer; list-style: none; }
+  .grupo summary::-webkit-details-marker { display: none; }
+  .grupo summary::after { content: "›"; float: right; color: var(--suave); transition: transform .15s; }
+  .grupo[open] summary::after { transform: rotate(90deg); }
+  .rot-campo { display: block; margin: 12px 0 6px; font-size: 13px; color: var(--suave); }
+  select { width: 100%; font: inherit; font-size: 16px; color: var(--texto); background: #0b0b18; border: 1px solid var(--borda); border-radius: 12px; padding: 11px 12px; }
+  input[type="range"] { width: 100%; accent-color: #7a6bff; margin: 4px 0; }
+  .ajuda-peq { margin: 10px 0 0; font-size: 12px; line-height: 1.45; color: var(--suave); }
+  .botoes-linha { display: flex; gap: 10px; margin-top: 12px; }
+  .met-bpm-linha { display: grid; grid-template-columns: 56px 1fr 56px; gap: 10px; align-items: center; margin-top: 4px; }
+  .met-bpm { text-align: center; }
+  .met-bpm strong { font-size: 44px; font-weight: 600; line-height: 1; }
+  .met-bpm span { display: block; font-size: 12px; color: var(--suave); letter-spacing: .12em; }
+  .met-batidas { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; justify-content: center; }
+  .batida { width: 44px; height: 44px; border-radius: 50%; border: 1.5px solid var(--borda); font-size: 14px; color: var(--suave); background: rgba(255,255,255,0.03); }
+  .batida.nivel3 { border-color: #9b5cff; color: #fff; box-shadow: 0 0 10px rgba(155,92,255,.5); }
+  .batida.nivel2 { border-color: #4a90ff; color: #dfe6ff; }
+  .batida.nivel1 { border-color: rgba(140,150,255,.35); }
+  .batida.nivel0 { border-style: dashed; opacity: .45; }
+  .batida.tocando { background: rgba(122,107,255,.55); color: #fff; transform: scale(1.1); }
+  .piano-rodape { margin: 6px 16px 0; font-size: 11px; color: var(--suave); opacity: .7; text-align: center; }
+
   #faixa-offline { display: none; position: fixed; left: 12px; right: 12px; top: calc(env(safe-area-inset-top, 0px) + 56px); z-index: 30; padding: 8px 12px; border-radius: 10px;
     border: 1px solid rgba(245, 196, 81, 0.4); background: rgba(30, 24, 8, 0.92); color: var(--aviso); font-size: 13px; text-align: center; }
   #aviso-atualizacao { display: none; position: fixed; left: 12px; right: 12px; bottom: 92px; z-index: 30; padding: 10px 14px; border-radius: 12px;
@@ -225,11 +278,87 @@
 
     <!-- Piano -->
     <section class="tela" id="tela-piano" aria-label="Piano">
-      <div class="conteudo">
-        <h2>Piano</h2>
-        <p class="lead">Piano de 61 teclas com sustain e metrônomo, funcionando também offline.</p>
-        <span class="etiqueta">Disponível na Etapa 3</span>
-        <div class="vazio">O teclado ainda não foi construído.</div>
+      <div class="piano-wrap">
+        <div class="piano-estado" id="piano-estado">Abra esta aba com internet para carregar o piano.</div>
+        <div class="barra-carga" id="piano-barra" hidden><span id="piano-barra-i"></span></div>
+
+        <div class="teclado-area" id="teclado-area"><div class="teclado" id="teclado"></div></div>
+
+        <div class="nav-teclado">
+          <button type="button" class="btn-peq" id="oit-menos" aria-label="Oitava anterior">‹ Oitava</button>
+          <input type="range" id="pos-slider" min="0" max="29" step="1" value="7" aria-label="Posição no teclado">
+          <button type="button" class="btn-peq" id="oit-mais" aria-label="Próxima oitava">Oitava ›</button>
+        </div>
+        <div class="pos-rotulo" id="pos-rotulo"></div>
+
+        <button type="button" id="btn-sustain" aria-pressed="false">
+          <span>Pedal de sustain</span><strong id="sustain-estado">Desligado</strong>
+        </button>
+
+        <details class="grupo" open>
+          <summary>Teclado e som</summary>
+          <label class="rot-campo" for="tam-teclas">Tamanho das teclas</label>
+          <input type="range" id="tam-teclas" min="22" max="56" step="1" value="34">
+          <label class="rot-campo" for="nomes-notas">Nomes nas teclas</label>
+          <select id="nomes-notas"><option value="solfejo">Dó, Ré, Mi…</option><option value="cifra">C, D, E…</option><option value="nenhum">Sem nomes</option></select>
+          <label class="rot-campo" for="vol-piano">Volume do piano</label>
+          <input type="range" id="vol-piano" min="0" max="100" step="1" value="80">
+          <label class="rot-campo" for="reverb">Reverberação</label>
+          <input type="range" id="reverb" min="0" max="100" step="1" value="35">
+        </details>
+
+        <details class="grupo">
+          <summary>Sensibilidade</summary>
+          <label class="rot-campo" for="modo-vel">Modo</label>
+          <select id="modo-vel"><option value="dinamica">Dinâmica (posição do toque)</option><option value="uniforme">Intensidade uniforme</option></select>
+          <div id="bloco-sens">
+            <label class="rot-campo" for="sens">Sensibilidade</label>
+            <input type="range" id="sens" min="0" max="100" step="1" value="50">
+          </div>
+          <div id="bloco-unif" hidden>
+            <label class="rot-campo" for="vel-unif">Intensidade</label>
+            <input type="range" id="vel-unif" min="20" max="100" step="1" value="75">
+          </div>
+          <p class="ajuda-peq">A tela não mede a força do dedo. No modo dinâmico, tocar na parte de baixo da tecla soa mais forte e na parte de cima, mais suave.</p>
+        </details>
+
+        <details class="grupo">
+          <summary>Acordes e sequências</summary>
+          <label class="rot-campo" for="acorde-raiz">Nota fundamental</label>
+          <select id="acorde-raiz"></select>
+          <label class="rot-campo" for="acorde-tipo">Tipo de acorde</label>
+          <select id="acorde-tipo"></select>
+          <div class="botoes-linha">
+            <button type="button" class="btn-peq cheio" id="acorde-junto">Tocar junto</button>
+            <button type="button" class="btn-peq cheio" id="acorde-arpejo">Tocar em sequência</button>
+          </div>
+        </details>
+
+        <details class="grupo" open>
+          <summary>Metrônomo</summary>
+          <div class="met-bpm-linha">
+            <button type="button" class="btn-peq" id="met-menos" aria-label="Diminuir um BPM">−</button>
+            <div class="met-bpm"><strong id="met-bpm">100</strong><span>BPM</span></div>
+            <button type="button" class="btn-peq" id="met-mais" aria-label="Aumentar um BPM">+</button>
+          </div>
+          <input type="range" id="met-bpm-slider" min="30" max="260" step="1" value="100" aria-label="Andamento em BPM">
+          <div class="met-batidas" id="met-batidas"></div>
+          <p class="ajuda-peq">Toque em uma batida para mudar o acento: forte, médio, normal ou mudo.</p>
+          <div class="botoes-linha">
+            <button type="button" class="btn-peq cheio" id="met-iniciar" aria-pressed="false">Iniciar</button>
+            <button type="button" class="btn-peq" id="met-tap">Tap tempo</button>
+          </div>
+          <label class="rot-campo" for="met-formula">Fórmula de compasso</label>
+          <select id="met-formula"></select>
+          <label class="rot-campo" for="met-subdiv">Subdivisão</label>
+          <select id="met-subdiv"><option value="1">Sem subdivisão</option><option value="2">2 por tempo</option><option value="3">3 por tempo (tercina)</option><option value="4">4 por tempo</option></select>
+          <label class="rot-campo" for="met-som">Som do clique</label>
+          <select id="met-som"><option value="clique">Clique</option><option value="madeira">Madeira</option><option value="bip">Bip</option><option value="agudo">Agudo</option></select>
+          <label class="rot-campo" for="met-vol">Volume do metrônomo</label>
+          <input type="range" id="met-vol" min="0" max="100" step="1" value="70">
+          <p class="ajuda-peq">O andamento conta a figura do denominador: em 6/8, cada BPM é uma colcheia.</p>
+        </details>
+        <div class="piano-rodape">Sons do piano: Salamander Grand Piano, de Alexander Holm (CC BY 3.0).</div>
       </div>
     </section>
 
@@ -386,6 +515,7 @@
 
     <h4 class="secao">Créditos</h4>
     <p class="ajuda">Dados do clima e busca de cidades: <a class="link" href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (licença CC BY 4.0).</p>
+    <p class="ajuda">Sons do piano: Salamander Grand Piano, de Alexander Holm, licença <a class="link" href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>.</p>
   </div>
 </section>
 
@@ -403,7 +533,7 @@
 
 <script>
 "use strict";
-const VERSAO_APP = "0.2.1";
+const VERSAO_APP = "0.3.0";
 const $ = (s, r) => (r || document).querySelector(s);
 const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
 
@@ -483,6 +613,7 @@ function irPara(nome) {
     else b.removeAttribute("aria-current");
   });
   if (nome !== "cerebro" && Mic.ativo()) Mic.parar();
+  document.dispatchEvent(new CustomEvent("mt:tela", { detail: nome }));
 }
 $$("#nav .nav-item").forEach((b) => b.addEventListener("click", () => irPara(b.dataset.tela)));
 
@@ -919,5 +1050,6 @@ window.addEventListener("resize", ajustarAreaTela);
 document.addEventListener("touchmove", (e) => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
 atualizarRede();
 </script>
+<script src="piano.js" defer></script>
 </body>
 </html>
