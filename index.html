@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>MUSIC TEACHER</title>
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#03030a">
 <meta name="description" content="Professor particular de música para piano e teclado.">
 <link rel="manifest" href="manifest.webmanifest">
@@ -29,7 +29,7 @@
     box-sizing: border-box;
   }
   *, *::before, *::after { box-sizing: inherit; -webkit-tap-highlight-color: transparent; }
-  html, body { height: 100%; margin: 0; background: var(--fundo); color: var(--texto); }
+  html, body { height: 100%; margin: 0; background: var(--fundo); color: var(--texto); touch-action: pan-x pan-y; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   body {
     font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
     -webkit-font-smoothing: antialiased; overflow: hidden; overscroll-behavior: none;
@@ -49,11 +49,10 @@
       radial-gradient(40% 14% at -10% 76%, rgba(70, 50, 210, 0.28), transparent 72%);
   }
 
-  #app { position: fixed; inset: 0; display: flex; flex-direction: column; z-index: 1;
-         padding-top: env(safe-area-inset-top, 0px); }
+  #app { position: fixed; inset: 0; display: flex; flex-direction: column; z-index: 1; }
 
   /* Topo */
-  .topo { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; padding: 14px 6px 0; }
+  .topo { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; padding: max(calc(env(safe-area-inset-top, 0px) - 33px), 10px) 6px 0; }
   .topo .titulo { display: flex; align-items: center; gap: 12px; }
   .topo .linha { flex: 1; height: 1px; }
   .topo .linha.e { background: linear-gradient(90deg, transparent, var(--azul) 70%, var(--roxo)); box-shadow: 0 0 6px rgba(120, 110, 255, 0.7); }
@@ -69,7 +68,7 @@
   .tela.ativa { display: flex; }
 
   /* Cérebro */
-  .saudacao { text-align: center; margin-top: clamp(20px, 5vh, 48px); padding: 0 12px; }
+  .saudacao { text-align: center; margin-top: clamp(10px, 2.6vh, 24px); padding: 0 12px; }
   .saudacao h2 { margin: 0; font-size: clamp(28px, 9.2vw, 44px); font-weight: 500; letter-spacing: -0.01em; line-height: 1.1; }
   .nome { background: linear-gradient(90deg, #9b5cff 0%, #6c8bff 55%, #4fd8ff 100%); -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent; }
   .data { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 12px; color: var(--data); font-size: clamp(15px, 4.5vw, 20px); }
@@ -109,7 +108,8 @@
 
   /* Navegação inferior */
   #nav { display: grid; grid-template-columns: 1fr 1fr 1.6fr 1fr 1fr; gap: 4px; align-items: center;
-         padding: 8px 8px calc(env(safe-area-inset-bottom, 0px) + 8px); position: relative; }
+         padding: 8px 8px calc(env(safe-area-inset-bottom, 0px) * 0.45 + 6px); position: relative; }
+  .viewport-curto #nav { padding-bottom: 6px; }
   #nav::before { content: ""; position: absolute; left: 50%; top: 0; width: 46%; height: 2px; transform: translateX(-50%);
                  background: linear-gradient(90deg, transparent, var(--azul), transparent); filter: blur(1.5px); opacity: 0.9; }
   .nav-item { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 58px;
@@ -165,7 +165,7 @@
 
   #faixa-offline { display: none; position: fixed; left: 12px; right: 12px; top: calc(env(safe-area-inset-top, 0px) + 56px); z-index: 30; padding: 8px 12px; border-radius: 10px;
     border: 1px solid rgba(245, 196, 81, 0.4); background: rgba(30, 24, 8, 0.92); color: var(--aviso); font-size: 13px; text-align: center; }
-  #aviso-atualizacao { display: none; position: fixed; left: 12px; right: 12px; bottom: calc(env(safe-area-inset-bottom, 0px) + 92px); z-index: 30; padding: 10px 14px; border-radius: 12px;
+  #aviso-atualizacao { display: none; position: fixed; left: 12px; right: 12px; bottom: 92px; z-index: 30; padding: 10px 14px; border-radius: 12px;
     border: 1px solid var(--borda); background: rgba(14, 14, 34, 0.96); font-size: 13px; align-items: center; justify-content: space-between; gap: 12px; }
   #aviso-atualizacao button { padding: 8px 12px; border-radius: 10px; background: linear-gradient(90deg, #7a4dff, #3d7dff); color: #fff; font-size: 13px; }
 </style>
@@ -380,6 +380,8 @@
       <div class="item"><div>Modo de abertura<span class="det">Instalado na Tela de Início ou aberto no Safari</span></div><div class="est neu" id="v-modo">—</div></div>
       <div class="item"><div>Funcionamento offline<span class="det">Service Worker que guarda os arquivos no aparelho</span></div><div class="est neu" id="v-sw">—</div></div>
       <div class="item"><div>Conexão</div><div class="est neu" id="v-rede">—</div></div>
+      <div class="item"><div>Área da tela<span class="det">Altura entregue ao app e altura física</span></div><div class="est neu" id="v-area">—</div></div>
+      <div class="item"><div>Margens de segurança<span class="det">Topo e base informados pelo iOS</span></div><div class="est neu" id="v-seg">—</div></div>
     </div>
 
     <h4 class="secao">Créditos</h4>
@@ -401,7 +403,7 @@
 
 <script>
 "use strict";
-const VERSAO_APP = "0.2.0";
+const VERSAO_APP = "0.2.1";
 const $ = (s, r) => (r || document).querySelector(s);
 const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
 
@@ -835,6 +837,13 @@ $("#btn-persist").addEventListener("click", () => {
 async function abrirConfig() {
   definir("v-versao", VERSAO_APP, "neu");
   definir("v-modo", modoInstalado() ? "Instalado" : "Safari (não instalado)", modoInstalado() ? "ok" : "avs");
+  definir("v-area", window.innerWidth + "×" + window.innerHeight + " de " + screen.width + "×" + screen.height, "neu");
+  const sonda = document.createElement("div");
+  sonda.style.cssText = "position:fixed;visibility:hidden;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)";
+  document.body.appendChild(sonda);
+  const cs = getComputedStyle(sonda);
+  definir("v-seg", "topo " + parseFloat(cs.paddingTop) + " · base " + parseFloat(cs.paddingBottom), "neu");
+  sonda.remove();
   atualizarRede();
   const cid = await cidadeAtual();
   $("#cfg-cidade").textContent = cid.nome;
@@ -895,6 +904,19 @@ $("#inp-cidade").addEventListener("keydown", (e) => { if (e.key === "Enter") bus
   $("#btn-atualizar").addEventListener("click", () => location.reload());
 })();
 
+/* ---------- Ajuste à área que o iOS entrega ao app ---------- */
+function ajustarAreaTela() {
+  const faltando = screen.height - window.innerHeight;
+  document.documentElement.classList.toggle("viewport-curto", modoInstalado() && faltando >= 30);
+}
+ajustarAreaTela();
+window.addEventListener("resize", ajustarAreaTela);
+
+/* ---------- Sem zoom por pinça (o toque duplo é bloqueado por touch-action) ---------- */
+["gesturestart", "gesturechange", "gestureend"].forEach((nome) => {
+  document.addEventListener(nome, (e) => e.preventDefault());
+});
+document.addEventListener("touchmove", (e) => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
 atualizarRede();
 </script>
 </body>

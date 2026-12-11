@@ -1,7 +1,7 @@
 /* MUSIC TEACHER — Service Worker (Etapa 2)
    Estratégia: pré-cache dos arquivos do aplicativo e resposta offline.
    Ao publicar uma nova versão, altere o número em VERSAO. */
-const VERSAO = "0.2.0";
+const VERSAO = "0.2.1";
 const CACHE = "music-teacher-" + VERSAO;
 const ARQUIVOS = [
   "./",
