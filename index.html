@@ -1,0 +1,901 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>MUSIC TEACHER</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#03030a">
+<meta name="description" content="Professor particular de música para piano e teclado.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="MUSIC TEACHER">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<style>
+  :root {
+    --fundo: #03030a;
+    --texto: #f1f3ff;
+    --suave: #9aa0c0;
+    --data: #b9b4ff;
+    --roxo: #9b5cff;
+    --azul: #4a90ff;
+    --ciano: #4fd8ff;
+    --ok: #4ade80;
+    --erro: #ff6b7a;
+    --aviso: #f5c451;
+    --borda: rgba(140, 150, 255, 0.2);
+    box-sizing: border-box;
+  }
+  *, *::before, *::after { box-sizing: inherit; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; margin: 0; background: var(--fundo); color: var(--texto); }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased; overflow: hidden; overscroll-behavior: none;
+    -webkit-user-select: none; user-select: none;
+  }
+  textarea, input { -webkit-user-select: text; user-select: text; }
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+  svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* Luz ambiente diagonal */
+  #luz {
+    position: fixed; inset: 0; pointer-events: none; z-index: 0;
+    background:
+      radial-gradient(42% 15% at -6% 27%, rgba(125, 45, 255, 0.60), transparent 72%),
+      radial-gradient(46% 16% at 108% 14%, rgba(40, 90, 255, 0.30), transparent 72%),
+      radial-gradient(48% 17% at 110% 70%, rgba(40, 100, 255, 0.38), transparent 72%),
+      radial-gradient(40% 14% at -10% 76%, rgba(70, 50, 210, 0.28), transparent 72%);
+  }
+
+  #app { position: fixed; inset: 0; display: flex; flex-direction: column; z-index: 1;
+         padding-top: env(safe-area-inset-top, 0px); }
+
+  /* Topo */
+  .topo { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; padding: 14px 6px 0; }
+  .topo .titulo { display: flex; align-items: center; gap: 12px; }
+  .topo .linha { flex: 1; height: 1px; }
+  .topo .linha.e { background: linear-gradient(90deg, transparent, var(--azul) 70%, var(--roxo)); box-shadow: 0 0 6px rgba(120, 110, 255, 0.7); }
+  .topo .linha.d { background: linear-gradient(90deg, var(--roxo), var(--azul) 30%, transparent); box-shadow: 0 0 6px rgba(120, 110, 255, 0.7); }
+  .topo h1 { margin: 0; font-size: clamp(9px, 2.55vw, 12px); font-weight: 500; letter-spacing: 0.5em; padding-left: 0.5em; white-space: nowrap; color: #e8eaff; }
+  .icone-topo { width: 44px; height: 44px; display: grid; place-items: center; color: #cfd2f5; border-radius: 12px; }
+  .icone-topo svg { width: 22px; height: 22px; }
+  .icone-topo:active { background: rgba(140, 150, 255, 0.14); }
+
+  /* Telas */
+  #telas { position: relative; flex: 1; min-height: 0; }
+  .tela { position: absolute; inset: 0; display: none; flex-direction: column; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .tela.ativa { display: flex; }
+
+  /* Cérebro */
+  .saudacao { text-align: center; margin-top: clamp(20px, 5vh, 48px); padding: 0 12px; }
+  .saudacao h2 { margin: 0; font-size: clamp(28px, 9.2vw, 44px); font-weight: 500; letter-spacing: -0.01em; line-height: 1.1; }
+  .nome { background: linear-gradient(90deg, #9b5cff 0%, #6c8bff 55%, #4fd8ff 100%); -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent; }
+  .data { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 12px; color: var(--data); font-size: clamp(15px, 4.5vw, 20px); }
+  .data svg { width: 24px; height: 24px; stroke-width: 1.5; }
+  .clima { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 14px; color: #dfe2f7; font-size: clamp(14px, 4vw, 18px); min-height: 28px; }
+  .clima svg { width: 26px; height: 26px; stroke-width: 1.5; color: #e8eaff; }
+  .credito { text-align: center; margin-top: 4px; font-size: 9.5px; opacity: 0.4; }
+  .credito a { color: inherit; text-decoration: none; }
+
+  .estagio-box { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 4px 0; }
+  .estagio { position: relative; width: min(90.6vw, 440px); aspect-ratio: 772 / 820; max-height: 100%; }
+  .estagio img, .estagio canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .estagio img { object-fit: contain; }
+
+  .mic-area { display: flex; flex-direction: column; align-items: center; padding: 0 20px 10px; min-height: 108px; }
+  #btn-mic {
+    width: 60px; height: 60px; border-radius: 50%; display: grid; place-items: center; color: #dfe2ff;
+    border: 1.5px solid transparent;
+    background: linear-gradient(#07070f, #07070f) padding-box, linear-gradient(135deg, var(--roxo), var(--azul)) border-box;
+    box-shadow: 0 0 16px rgba(110, 100, 255, 0.35);
+  }
+  #btn-mic svg { width: 26px; height: 26px; }
+  #btn-mic[aria-pressed="true"] { box-shadow: 0 0 26px rgba(110, 140, 255, 0.85); color: #fff; }
+  #mic-rotulo { margin-top: 8px; font-size: 13px; color: #cdd1ee; text-align: center; }
+  #mic-nota { margin-top: 3px; font-size: 11px; color: var(--suave); text-align: center; line-height: 1.35; max-width: 320px; }
+  #mic-nota.erro { color: var(--erro); }
+
+  /* Outras telas */
+  .conteudo { padding: 26px 22px 24px; }
+  .conteudo h2 { margin: 0 0 6px; font-size: 24px; font-weight: 600; }
+  .conteudo .lead { margin: 0 0 18px; color: var(--suave); font-size: 14px; line-height: 1.5; }
+  .etiqueta { display: inline-block; margin: 0 0 16px; padding: 5px 11px; font-size: 12px; border: 1px solid var(--borda); border-radius: 999px; color: #c9ccee; background: rgba(140, 150, 255, 0.08); }
+  .lista { margin: 0; padding: 0; list-style: none; border: 1px solid var(--borda); border-radius: 16px; background: rgba(255, 255, 255, 0.03); }
+  .lista li { padding: 13px 16px; font-size: 15px; border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
+  .lista li:last-child { border-bottom: 0; }
+  .vazio { text-align: center; color: var(--suave); font-size: 14px; padding: 36px 10px; border: 1px dashed var(--borda); border-radius: 16px; }
+
+  /* Navegação inferior */
+  #nav { display: grid; grid-template-columns: 1fr 1fr 1.6fr 1fr 1fr; gap: 4px; align-items: center;
+         padding: 8px 8px calc(env(safe-area-inset-bottom, 0px) + 8px); position: relative; }
+  #nav::before { content: ""; position: absolute; left: 50%; top: 0; width: 46%; height: 2px; transform: translateX(-50%);
+                 background: linear-gradient(90deg, transparent, var(--azul), transparent); filter: blur(1.5px); opacity: 0.9; }
+  .nav-item { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 58px;
+              color: #7e84a8; font-size: 10.5px; line-height: 1.1; text-align: center; border-radius: 14px; }
+  .nav-item svg { width: 24px; height: 24px; }
+  .nav-item[aria-current="page"] { color: #dfe3ff; }
+  .nav-item[aria-current="page"] svg { color: var(--azul); filter: drop-shadow(0 0 6px rgba(74, 144, 255, 0.8)); }
+  .nav-cerebro { min-height: 64px; border-radius: 24px; color: #fff; font-size: 14px; font-weight: 500; gap: 3px;
+    border: 1.5px solid transparent;
+    background: linear-gradient(rgba(10, 8, 26, 0.92), rgba(6, 8, 22, 0.92)) padding-box, linear-gradient(90deg, #9b5cff, #4a90ff, #6a5cff) border-box;
+    box-shadow: 0 0 20px rgba(110, 90, 255, 0.4), inset 0 0 18px rgba(90, 80, 255, 0.12);
+    opacity: 0.78; }
+  .nav-cerebro svg { width: 28px; height: 28px; color: #a678ff; }
+  .nav-cerebro[aria-current="page"] { opacity: 1; box-shadow: 0 0 28px rgba(110, 90, 255, 0.6), inset 0 0 18px rgba(90, 80, 255, 0.18); }
+  .nav-cerebro[aria-current="page"] svg { color: #b48bff; filter: drop-shadow(0 0 7px rgba(160, 110, 255, 0.9)); }
+
+  /* Painéis */
+  .painel { position: fixed; inset: 0; z-index: 20; display: none; flex-direction: column; background: #05050d;
+            padding-top: env(safe-area-inset-top, 0px); }
+  .painel.aberto { display: flex; }
+  .painel-topo { display: grid; grid-template-columns: 52px 1fr 52px; align-items: center; padding: 10px 4px; border-bottom: 1px solid rgba(255, 255, 255, 0.07); }
+  .painel-topo h3 { margin: 0; text-align: center; font-size: 16px; font-weight: 600; }
+  .painel-corpo { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 18px 18px calc(env(safe-area-inset-bottom, 0px) + 28px); }
+  .painel-corpo p.ajuda { margin: 0 0 12px; font-size: 13px; line-height: 1.5; color: var(--suave); }
+  .linha-menu { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 16px; font-size: 16px; text-align: left;
+                border: 1px solid var(--borda); border-radius: 14px; margin-bottom: 10px; background: rgba(255, 255, 255, 0.03); }
+  .linha-menu:active { background: rgba(140, 150, 255, 0.12); }
+  .linha-menu span.seta { color: var(--suave); }
+  textarea, input[type="text"], input[type="search"] {
+    width: 100%; font: inherit; font-size: 16px; color: var(--texto); background: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--borda); border-radius: 12px; padding: 12px 14px; outline: none; }
+  textarea { min-height: 180px; resize: vertical; line-height: 1.45; }
+  textarea:focus, input:focus { border-color: var(--azul); }
+  label.campo { display: block; margin: 14px 0 6px; font-size: 13px; color: var(--suave); }
+  .botoes { display: flex; gap: 10px; margin-top: 12px; }
+  .btn { flex: 1; padding: 13px 14px; border-radius: 12px; font-size: 15px; font-weight: 500; text-align: center;
+         border: 1px solid var(--borda); background: rgba(255, 255, 255, 0.04); }
+  .btn.principal { border-color: transparent; background: linear-gradient(90deg, #7a4dff, #3d7dff); color: #fff; }
+  .btn:active { filter: brightness(1.2); }
+  .btn.perigo { color: var(--erro); }
+  .status-salvo { margin-top: 10px; font-size: 12.5px; color: var(--suave); min-height: 18px; }
+  .item { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; padding: 12px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
+  .item:last-child { border-bottom: 0; }
+  .item .det { display: block; font-size: 12px; color: var(--suave); margin-top: 3px; line-height: 1.35; }
+  .item .est { font-size: 14px; font-weight: 600; text-align: right; flex-shrink: 0; max-width: 46%; }
+  .ok { color: var(--ok); } .err { color: var(--erro); } .avs { color: var(--aviso); } .neu { color: var(--suave); }
+  .cartao { border: 1px solid var(--borda); border-radius: 16px; background: rgba(255, 255, 255, 0.03); padding: 4px 16px; margin-bottom: 8px; }
+  h4.secao { margin: 22px 2px 10px; font-size: 12px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--suave); }
+  .resultado-cidade { display: block; width: 100%; text-align: left; padding: 13px 14px; margin-top: 8px; border: 1px solid var(--borda); border-radius: 12px; font-size: 15px; background: rgba(255,255,255,0.03); }
+  .resultado-cidade small { display: block; color: var(--suave); font-size: 12px; margin-top: 2px; }
+  .resultado-cidade:active { background: rgba(140, 150, 255, 0.12); }
+  a.link { color: var(--azul); }
+
+  #faixa-offline { display: none; position: fixed; left: 12px; right: 12px; top: calc(env(safe-area-inset-top, 0px) + 56px); z-index: 30; padding: 8px 12px; border-radius: 10px;
+    border: 1px solid rgba(245, 196, 81, 0.4); background: rgba(30, 24, 8, 0.92); color: var(--aviso); font-size: 13px; text-align: center; }
+  #aviso-atualizacao { display: none; position: fixed; left: 12px; right: 12px; bottom: calc(env(safe-area-inset-bottom, 0px) + 92px); z-index: 30; padding: 10px 14px; border-radius: 12px;
+    border: 1px solid var(--borda); background: rgba(14, 14, 34, 0.96); font-size: 13px; align-items: center; justify-content: space-between; gap: 12px; }
+  #aviso-atualizacao button { padding: 8px 12px; border-radius: 10px; background: linear-gradient(90deg, #7a4dff, #3d7dff); color: #fff; font-size: 13px; }
+</style>
+</head>
+<body>
+<div id="luz"></div>
+
+<div id="app">
+  <header class="topo">
+    <button class="icone-topo" id="btn-engrenagem" type="button" aria-label="Abrir menu de configurações">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.1"/><circle cx="12" cy="12" r="6.5"/><path d="M12 2.6v2.4M12 19v2.4M2.6 12H5M19 12h2.4M5.4 5.4l1.7 1.7M16.9 16.9l1.7 1.7M5.4 18.6l1.7-1.7M16.9 7.1l1.7-1.7"/></svg>
+    </button>
+    <div class="titulo"><span class="linha e"></span><h1>MUSIC TEACHER</h1><span class="linha d"></span></div>
+    <button class="icone-topo" id="btn-conta" type="button" aria-label="Abrir conta">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.4" r="3.6"/><path d="M4.8 20c.8-3.6 3.7-5.6 7.2-5.6s6.4 2 7.2 5.6"/></svg>
+    </button>
+  </header>
+
+  <main id="telas">
+    <!-- Cérebro -->
+    <section class="tela ativa" id="tela-cerebro" aria-label="Cérebro">
+      <div class="saudacao">
+        <h2><span id="saud-texto">Olá</span>, <span class="nome" id="saud-nome">Rafael</span></h2>
+        <div class="data">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>
+          <span id="data-texto">—</span>
+        </div>
+        <div class="clima" id="clima"><span id="clima-icone"></span><span id="clima-texto">Carregando clima…</span></div>
+        <div class="credito"><a href="https://open-meteo.com/" target="_blank" rel="noopener">Dados do clima: Open-Meteo.com</a></div>
+      </div>
+
+      <div class="estagio-box">
+        <div class="estagio" id="estagio">
+          <img src="esfera.png" alt="Esfera de partículas luminosas" draggable="false">
+          <canvas id="ondas" aria-hidden="true"></canvas>
+        </div>
+      </div>
+
+      <div class="mic-area">
+        <button id="btn-mic" type="button" aria-pressed="false" aria-label="Ativar ou desativar o microfone">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg>
+        </button>
+        <div id="mic-rotulo">Toque para ativar o microfone</div>
+        <div id="mic-nota">A conversa com a IA será ativada na Etapa 6.</div>
+      </div>
+    </section>
+
+    <!-- Professor Visual -->
+    <section class="tela" id="tela-visual" aria-label="Professor Visual">
+      <div class="conteudo">
+        <h2>Professor Visual</h2>
+        <p class="lead">Exercícios com notas caindo em direção ao teclado, com níveis, avaliação e relatório.</p>
+        <span class="etiqueta">Disponível na Etapa 5</span>
+        <div class="vazio">Nenhum exercício disponível ainda.</div>
+      </div>
+    </section>
+
+    <!-- Piano -->
+    <section class="tela" id="tela-piano" aria-label="Piano">
+      <div class="conteudo">
+        <h2>Piano</h2>
+        <p class="lead">Piano de 61 teclas com sustain e metrônomo, funcionando também offline.</p>
+        <span class="etiqueta">Disponível na Etapa 3</span>
+        <div class="vazio">O teclado ainda não foi construído.</div>
+      </div>
+    </section>
+
+    <!-- Música -->
+    <section class="tela" id="tela-musica" aria-label="Música">
+      <div class="conteudo">
+        <h2>Música</h2>
+        <p class="lead">Teoria musical com explicações e representação no teclado.</p>
+        <span class="etiqueta">Disponível na Etapa 4</span>
+        <ul class="lista">
+          <li>Escalas</li><li>Acordes</li><li>Campo Harmônico</li><li>Harmonização</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- Diário de Evolução -->
+    <section class="tela" id="tela-diario" aria-label="Diário de Evolução">
+      <div class="conteudo">
+        <h2>Diário de Evolução</h2>
+        <p class="lead">Relatórios semanais e mensais, histórico completo e painel de evolução, sempre com dados reais.</p>
+        <span class="etiqueta">Disponível na Etapa 7</span>
+        <div class="vazio">Ainda não há registros de estudo.</div>
+      </div>
+    </section>
+  </main>
+
+  <nav id="nav" aria-label="Navegação principal">
+    <button class="nav-item" type="button" data-tela="visual">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="2.8" width="3" height="5" rx="1"/><rect x="10.5" y="6.5" width="3" height="5" rx="1"/><rect x="16" y="3.5" width="3" height="5" rx="1"/><rect x="3" y="14.5" width="18" height="6.2" rx="1.6"/><path d="M8 14.5v6.2M12 14.5v6.2M16 14.5v6.2"/></svg>
+      <span>Professor Visual</span>
+    </button>
+    <button class="nav-item" type="button" data-tela="piano">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M8 12v7M12 12v7M16 12v7"/><path d="M7 5v7M11 5v7M15 5v7M19 5v0" stroke-width="2.6"/></svg>
+      <span>Piano</span>
+    </button>
+    <button class="nav-item nav-cerebro" type="button" data-tela="cerebro" aria-current="page">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <g id="metade-cerebro"><path d="M12 4.9C12 3.6 10.9 2.7 9.7 2.7 8.5 2.7 7.4 3.5 7.2 4.7c-1.5.2-2.6 1.5-2.5 3-1.1.6-1.7 1.9-1.4 3.1-.8.8-1 2-.5 3 .4.9 1.2 1.5 2.1 1.6.2 1.5 1.4 2.6 2.9 2.6.5 0 1-.1 1.4-.4.5.9 1.6 1.5 2.8 1.4"/><path d="M7.2 4.7c.2 1 .9 1.7 1.8 2M4.7 7.7c.5.6 1.3 1 2.1.9M3.3 10.8c.4.4.9.6 1.4.6M9.2 11.3c-.7.2-1.2.7-1.4 1.4M5 14.4c.7 0 1.3.2 1.7.7"/></g>
+        <use href="#metade-cerebro" transform="translate(24 0) scale(-1 1)"/>
+        <path d="M12 4.9v15.4"/>
+      </svg>
+      <span>Cérebro</span>
+    </button>
+    <button class="nav-item" type="button" data-tela="musica">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V6l10-2v12"/><circle cx="6.8" cy="18" r="2.4"/><circle cx="16.8" cy="16" r="2.4"/></svg>
+      <span>Música</span>
+    </button>
+    <button class="nav-item" type="button" data-tela="diario">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V4M4 20h16"/><path d="M7.5 15l4-4 3 3 5-6"/></svg>
+      <span>Diário de Evolução</span>
+    </button>
+  </nav>
+</div>
+
+<div id="faixa-offline" role="status">Sem conexão. Os recursos locais continuam disponíveis.</div>
+<div id="aviso-atualizacao" role="status"><span>Uma nova versão foi instalada.</span><button id="btn-atualizar" type="button">Atualizar</button></div>
+
+<!-- Menu da engrenagem -->
+<section class="painel" id="painel-menu" aria-label="Menu">
+  <div class="painel-topo">
+    <button class="icone-topo" data-fechar="menu" type="button" aria-label="Fechar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <h3>Menu</h3><span></span>
+  </div>
+  <div class="painel-corpo">
+    <button class="linha-menu" data-abrir="memorias" type="button">Memórias <span class="seta">›</span></button>
+    <button class="linha-menu" data-abrir="perfil" type="button">Meu perfil <span class="seta">›</span></button>
+    <button class="linha-menu" data-abrir="personalizacao" type="button">Personalização <span class="seta">›</span></button>
+    <button class="linha-menu" data-abrir="config" type="button">Configurações <span class="seta">›</span></button>
+  </div>
+</section>
+
+<!-- Memórias -->
+<section class="painel" id="painel-memorias" aria-label="Memórias">
+  <div class="painel-topo">
+    <button class="icone-topo" data-voltar="menu" type="button" aria-label="Voltar"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <h3>Memórias</h3><span></span>
+  </div>
+  <div class="painel-corpo">
+    <p class="ajuda">Escreva o que deseja que o professor saiba sobre você, seu aprendizado e suas preferências. O texto fica salvo apenas neste aparelho. A organização inteligente dessas informações será ativada na Etapa 6.</p>
+    <textarea id="txt-memorias" placeholder="Escreva aqui…"></textarea>
+    <div class="botoes"><button class="btn principal" id="salvar-memorias" type="button">Salvar</button></div>
+    <div class="status-salvo" id="status-memorias"></div>
+  </div>
+</section>
+
+<!-- Meu perfil -->
+<section class="painel" id="painel-perfil" aria-label="Meu perfil">
+  <div class="painel-topo">
+    <button class="icone-topo" data-voltar="menu" type="button" aria-label="Voltar"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <h3>Meu perfil</h3><span></span>
+  </div>
+  <div class="painel-corpo">
+    <label class="campo" for="inp-nome">Nome na saudação</label>
+    <input type="text" id="inp-nome" maxlength="40" autocomplete="off" placeholder="Rafael">
+    <label class="campo" for="txt-perfil">Descreva seu perfil</label>
+    <textarea id="txt-perfil" placeholder="Por exemplo: nível, objetivos, instrumento, rotina de estudo…"></textarea>
+    <div class="botoes">
+      <button class="btn perigo" id="apagar-perfil" type="button">Apagar texto</button>
+      <button class="btn principal" id="salvar-perfil" type="button">Salvar</button>
+    </div>
+    <div class="status-salvo" id="status-perfil"></div>
+  </div>
+</section>
+
+<!-- Personalização -->
+<section class="painel" id="painel-personalizacao" aria-label="Personalização">
+  <div class="painel-topo">
+    <button class="icone-topo" data-voltar="menu" type="button" aria-label="Voltar"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <h3>Personalização</h3><span></span>
+  </div>
+  <div class="painel-corpo">
+    <p class="ajuda">Instruções sobre como o professor deve se comportar: forma de ensinar, nível de exigência, forma de corrigir e profundidade das explicações. Ficam salvas neste aparelho e serão usadas pela IA a partir da Etapa 6.</p>
+    <textarea id="txt-personalizacao" placeholder="Escreva as instruções…"></textarea>
+    <div class="botoes">
+      <button class="btn perigo" id="apagar-personalizacao" type="button">Apagar texto</button>
+      <button class="btn principal" id="salvar-personalizacao" type="button">Salvar</button>
+    </div>
+    <div class="status-salvo" id="status-personalizacao"></div>
+  </div>
+</section>
+
+<!-- Configurações -->
+<section class="painel" id="painel-config" aria-label="Configurações">
+  <div class="painel-topo">
+    <button class="icone-topo" data-voltar="menu" type="button" aria-label="Voltar"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <h3>Configurações</h3><span></span>
+  </div>
+  <div class="painel-corpo">
+    <h4 class="secao">Clima</h4>
+    <div class="cartao">
+      <div class="item"><div>Cidade atual<span class="det">Usada para o clima na tela inicial</span></div><div class="est neu" id="cfg-cidade">—</div></div>
+    </div>
+    <label class="campo" for="inp-cidade">Alterar cidade</label>
+    <input type="search" id="inp-cidade" placeholder="Digite o nome da cidade" autocomplete="off">
+    <div class="botoes"><button class="btn" id="btn-buscar-cidade" type="button">Buscar</button></div>
+    <div id="res-cidades"></div>
+
+    <h4 class="secao">Armazenamento</h4>
+    <div class="cartao">
+      <div class="item"><div>Armazenamento local<span class="det" id="d-idb">Teste de gravação e leitura</span></div><div class="est neu" id="v-idb">—</div></div>
+      <div class="item"><div>Armazenamento protegido<span class="det" id="d-persist">Protege os dados contra limpeza automática</span></div><div class="est neu" id="v-persist">—</div></div>
+    </div>
+    <div class="botoes"><button class="btn" id="btn-persist" type="button" hidden>Solicitar armazenamento protegido</button></div>
+
+    <h4 class="secao">Diagnóstico</h4>
+    <div class="cartao">
+      <div class="item"><div>Versão</div><div class="est neu" id="v-versao">—</div></div>
+      <div class="item"><div>Modo de abertura<span class="det">Instalado na Tela de Início ou aberto no Safari</span></div><div class="est neu" id="v-modo">—</div></div>
+      <div class="item"><div>Funcionamento offline<span class="det">Service Worker que guarda os arquivos no aparelho</span></div><div class="est neu" id="v-sw">—</div></div>
+      <div class="item"><div>Conexão</div><div class="est neu" id="v-rede">—</div></div>
+    </div>
+
+    <h4 class="secao">Créditos</h4>
+    <p class="ajuda">Dados do clima e busca de cidades: <a class="link" href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (licença CC BY 4.0).</p>
+  </div>
+</section>
+
+<!-- Conta -->
+<section class="painel" id="painel-conta" aria-label="Conta">
+  <div class="painel-topo">
+    <button class="icone-topo" data-fechar="conta" type="button" aria-label="Fechar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <h3>Conta</h3><span></span>
+  </div>
+  <div class="painel-corpo">
+    <div class="vazio">Cadastro, login, foto de perfil e sincronização serão criados na Etapa 7.</div>
+    <p class="ajuda" style="margin-top:16px">Por enquanto, todos os seus dados ficam somente neste aparelho, sem conta e sem envio a servidores.</p>
+  </div>
+</section>
+
+<script>
+"use strict";
+const VERSAO_APP = "0.2.0";
+const $ = (s, r) => (r || document).querySelector(s);
+const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
+
+/* ---------- Armazenamento local (IndexedDB) ---------- */
+const kv = (() => {
+  let promessa = null;
+  function abrir() {
+    if (!promessa) {
+      promessa = new Promise((resolve, reject) => {
+        if (!window.indexedDB) { reject(new Error("IndexedDB indisponível")); return; }
+        const rq = indexedDB.open("music-teacher", 1);
+        rq.onupgradeneeded = () => rq.result.createObjectStore("meta");
+        rq.onsuccess = () => resolve(rq.result);
+        rq.onerror = () => reject(rq.error);
+      });
+    }
+    return promessa;
+  }
+  return {
+    async get(chave) {
+      const db = await abrir();
+      return new Promise((res, rej) => {
+        const r = db.transaction("meta", "readonly").objectStore("meta").get(chave);
+        r.onsuccess = () => res(r.result);
+        r.onerror = () => rej(r.error);
+      });
+    },
+    async set(chave, valor) {
+      const db = await abrir();
+      return new Promise((res, rej) => {
+        const t = db.transaction("meta", "readwrite");
+        t.objectStore("meta").put(valor, chave);
+        t.oncomplete = () => res();
+        t.onerror = () => rej(t.error);
+      });
+    },
+    async del(chave) {
+      const db = await abrir();
+      return new Promise((res, rej) => {
+        const t = db.transaction("meta", "readwrite");
+        t.objectStore("meta").delete(chave);
+        t.oncomplete = () => res();
+        t.onerror = () => rej(t.error);
+      });
+    }
+  };
+})();
+
+/* ---------- Saudação, data e hora ---------- */
+const DIAS = ["Domingo", "Segunda-feira", "Terça-feira", "Quarta-feira", "Quinta-feira", "Sexta-feira", "Sábado"];
+const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+function saudacao(d) {
+  const h = d.getHours();
+  if (h >= 5 && h < 12) return "Bom dia";
+  if (h >= 12 && h < 18) return "Boa tarde";
+  return "Boa noite";
+}
+function atualizarSaudacao() {
+  const d = new Date();
+  $("#saud-texto").textContent = saudacao(d);
+  $("#data-texto").textContent = DIAS[d.getDay()] + ", " + d.getDate() + " de " + MESES[d.getMonth()];
+}
+async function carregarNome() {
+  let nome = "Rafael";
+  try { const n = await kv.get("nome"); if (typeof n === "string" && n.trim()) nome = n.trim(); } catch (e) {}
+  $("#saud-nome").textContent = nome;
+}
+atualizarSaudacao();
+carregarNome();
+setInterval(atualizarSaudacao, 30000);
+
+/* ---------- Navegação ---------- */
+function irPara(nome) {
+  $$(".tela").forEach((t) => t.classList.toggle("ativa", t.id === "tela-" + nome));
+  $$("#nav .nav-item").forEach((b) => {
+    if (b.dataset.tela === nome) b.setAttribute("aria-current", "page");
+    else b.removeAttribute("aria-current");
+  });
+  if (nome !== "cerebro" && Mic.ativo()) Mic.parar();
+}
+$$("#nav .nav-item").forEach((b) => b.addEventListener("click", () => irPara(b.dataset.tela)));
+
+/* ---------- Painéis ---------- */
+/* Um campo que o usuário já digitou não é sobrescrito por um carregamento tardio. */
+function preencher(seletor, valor) {
+  const el = $(seletor);
+  if (el && !el.dataset.tocado) el.value = valor;
+}
+$$("textarea, input").forEach((el) => el.addEventListener("input", () => { el.dataset.tocado = "1"; }));
+function abrirPainel(id) {
+  $$("textarea, input").forEach((el) => { delete el.dataset.tocado; });
+  $$(".painel").forEach((p) => p.classList.toggle("aberto", p.id === "painel-" + id));
+  if (id === "memorias") carregarTexto("memorias", "#txt-memorias", "#status-memorias");
+  if (id === "perfil") { carregarTexto("perfil", "#txt-perfil", "#status-perfil"); carregarCampoNome(); }
+  if (id === "personalizacao") carregarTexto("personalizacao", "#txt-personalizacao", "#status-personalizacao");
+  if (id === "config") abrirConfig();
+}
+function fecharPaineis() { $$(".painel").forEach((p) => p.classList.remove("aberto")); }
+$("#btn-engrenagem").addEventListener("click", () => abrirPainel("menu"));
+$("#btn-conta").addEventListener("click", () => abrirPainel("conta"));
+$$("[data-abrir]").forEach((b) => b.addEventListener("click", () => abrirPainel(b.dataset.abrir)));
+$$("[data-voltar]").forEach((b) => b.addEventListener("click", () => abrirPainel(b.dataset.voltar)));
+$$("[data-fechar]").forEach((b) => b.addEventListener("click", fecharPaineis));
+
+/* ---------- Textos salvos (memórias, perfil, personalização) ---------- */
+function horaCurta(ts) {
+  const d = new Date(ts);
+  return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+}
+async function carregarTexto(chave, selTxt, selStatus) {
+  try {
+    const v = await kv.get("texto:" + chave);
+    preencher(selTxt, v && typeof v.texto === "string" ? v.texto : "");
+    $(selStatus).textContent = v && v.ts ? "Salvo neste aparelho às " + horaCurta(v.ts) + "." : "";
+  } catch (e) {
+    $(selStatus).textContent = "Não foi possível ler o armazenamento local.";
+  }
+}
+async function salvarTexto(chave, selTxt, selStatus) {
+  try {
+    await kv.set("texto:" + chave, { texto: $(selTxt).value, ts: Date.now() });
+    $(selStatus).textContent = "Salvo neste aparelho às " + horaCurta(Date.now()) + ".";
+  } catch (e) {
+    $(selStatus).textContent = "Não foi possível salvar. O armazenamento local falhou.";
+  }
+}
+async function apagarTexto(chave, selTxt, selStatus) {
+  try {
+    await kv.del("texto:" + chave);
+    $(selTxt).value = "";
+    $(selStatus).textContent = "Texto apagado.";
+  } catch (e) {
+    $(selStatus).textContent = "Não foi possível apagar.";
+  }
+}
+$("#salvar-memorias").addEventListener("click", () => salvarTexto("memorias", "#txt-memorias", "#status-memorias"));
+$("#salvar-perfil").addEventListener("click", async () => {
+  await salvarTexto("perfil", "#txt-perfil", "#status-perfil");
+  const nome = $("#inp-nome").value.trim();
+  try { if (nome) await kv.set("nome", nome); else await kv.del("nome"); } catch (e) {}
+  carregarNome();
+});
+$("#apagar-perfil").addEventListener("click", () => apagarTexto("perfil", "#txt-perfil", "#status-perfil"));
+$("#salvar-personalizacao").addEventListener("click", () => salvarTexto("personalizacao", "#txt-personalizacao", "#status-personalizacao"));
+$("#apagar-personalizacao").addEventListener("click", () => apagarTexto("personalizacao", "#txt-personalizacao", "#status-personalizacao"));
+async function carregarCampoNome() {
+  try { const n = await kv.get("nome"); preencher("#inp-nome", typeof n === "string" ? n : ""); } catch (e) {}
+}
+
+/* ---------- Clima (Open-Meteo) ---------- */
+const CIDADE_PADRAO = { nome: "Belo Horizonte", lat: -19.9167, lon: -43.9345 };
+const SVG = {
+  sol: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/></svg>',
+  lua: '<svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>',
+  nuvem: '<svg viewBox="0 0 24 24"><path d="M7 18.5a4.2 4.2 0 0 1-.6-8.4A5.5 5.5 0 0 1 17 9.2a4.7 4.7 0 0 1 .5 9.3z"/></svg>',
+  chuva: '<svg viewBox="0 0 24 24"><path d="M7 15a4.2 4.2 0 0 1-.6-8.4A5.5 5.5 0 0 1 17 5.7 4.7 4.7 0 0 1 17.5 15z"/><path d="M8 18l-1 2.4M12.5 18l-1 2.4M17 18l-1 2.4"/></svg>',
+  trovoada: '<svg viewBox="0 0 24 24"><path d="M7 14.5a4.2 4.2 0 0 1-.6-8.4A5.5 5.5 0 0 1 17 5.2a4.7 4.7 0 0 1 .5 9.3"/><path d="M12.5 13l-3 4.5h3.2l-1.7 4"/></svg>',
+  neblina: '<svg viewBox="0 0 24 24"><path d="M4 8h16M3 12h18M5 16h14M8 20h8"/></svg>'
+};
+function descreverClima(codigo, dia) {
+  const c = codigo;
+  if (c === 0) return { t: "Céu limpo", i: dia ? "sol" : "lua" };
+  if (c === 1) return { t: "Predominantemente limpo", i: dia ? "sol" : "lua" };
+  if (c === 2) return { t: "Parcialmente nublado", i: "nuvem" };
+  if (c === 3) return { t: "Nublado", i: "nuvem" };
+  if (c === 45 || c === 48) return { t: "Neblina", i: "neblina" };
+  if (c >= 51 && c <= 55) return { t: "Garoa", i: "chuva" };
+  if (c === 56 || c === 57) return { t: "Garoa congelante", i: "chuva" };
+  if (c === 61) return { t: "Chuva fraca", i: "chuva" };
+  if (c === 63) return { t: "Chuva", i: "chuva" };
+  if (c === 65) return { t: "Chuva forte", i: "chuva" };
+  if (c === 66 || c === 67) return { t: "Chuva congelante", i: "chuva" };
+  if (c >= 71 && c <= 77) return { t: "Neve", i: "nuvem" };
+  if (c === 80) return { t: "Pancadas de chuva fracas", i: "chuva" };
+  if (c === 81) return { t: "Pancadas de chuva", i: "chuva" };
+  if (c === 82) return { t: "Pancadas de chuva fortes", i: "chuva" };
+  if (c === 85 || c === 86) return { t: "Pancadas de neve", i: "nuvem" };
+  if (c === 95) return { t: "Trovoada", i: "trovoada" };
+  if (c === 96 || c === 99) return { t: "Trovoada com granizo", i: "trovoada" };
+  return { t: "Condição não identificada", i: "nuvem" };
+}
+function mostrarClima(d, antigo) {
+  const info = descreverClima(d.codigo, d.dia);
+  $("#clima-icone").innerHTML = SVG[info.i];
+  $("#clima-texto").textContent = d.temp + "°C • " + info.t + (antigo ? " (às " + horaCurta(d.ts) + ")" : "");
+}
+function mostrarClimaIndisponivel() {
+  $("#clima-icone").innerHTML = "";
+  $("#clima-texto").textContent = "Clima indisponível no momento";
+}
+async function cidadeAtual() {
+  try {
+    const c = await kv.get("cidade");
+    if (c && typeof c.lat === "number" && typeof c.lon === "number" && c.nome) return c;
+  } catch (e) {}
+  return CIDADE_PADRAO;
+}
+async function carregarClima() {
+  const cid = await cidadeAtual();
+  const ctl = new AbortController();
+  const tempo = setTimeout(() => ctl.abort(), 9000);
+  try {
+    const url = "https://api.open-meteo.com/v1/forecast?latitude=" + cid.lat + "&longitude=" + cid.lon +
+      "&current=temperature_2m,weather_code,is_day&timezone=auto";
+    const r = await fetch(url, { cache: "no-store", signal: ctl.signal });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const j = await r.json();
+    const c = j && j.current;
+    if (!c || typeof c.temperature_2m !== "number" || typeof c.weather_code !== "number") throw new Error("Resposta inesperada");
+    const dado = { temp: Math.round(c.temperature_2m), codigo: c.weather_code, dia: c.is_day === 1, cidade: cid.nome, ts: Date.now() };
+    try { await kv.set("clima", dado); } catch (e) {}
+    mostrarClima(dado, false);
+  } catch (e) {
+    let antigo = null;
+    try { antigo = await kv.get("clima"); } catch (e2) {}
+    if (antigo && antigo.cidade === cid.nome && Date.now() - antigo.ts < 6 * 3600 * 1000) mostrarClima(antigo, true);
+    else mostrarClimaIndisponivel();
+  } finally {
+    clearTimeout(tempo);
+  }
+}
+carregarClima();
+setInterval(carregarClima, 15 * 60 * 1000);
+
+/* ---------- Esfera: estados e ondas ---------- */
+const Esfera = (() => {
+  const canvas = $("#ondas");
+  const ctx = canvas.getContext("2d");
+  let estado = "repouso";
+  let nivel = 0, alvoNivel = 0;
+  let presEsc = 0, presResp = 0;
+  let raf = 0;
+  const t0 = performance.now();
+
+  function ajustar() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    canvas.width = Math.max(1, Math.round(w * dpr));
+    canvas.height = Math.max(1, Math.round(h * dpr));
+  }
+  new ResizeObserver(ajustar).observe(canvas);
+  ajustar();
+
+  function ondas(W, cx, cy, R, t) {
+    if (presEsc < 0.01) return;
+    const base = 0.10;
+    for (let k = 0; k < 4; k++) {
+      ctx.beginPath();
+      const raio = R * (1.05 + 0.055 * k);
+      const A = W * 0.032 * (base + nivel) * (1 + 0.5 * k);
+      const N = 140;
+      for (let i = 0; i <= N; i++) {
+        const a = (i / N) * Math.PI * 2;
+        const w = Math.sin(a * 3 + t * 1.4 + k * 1.3) * 0.55 + Math.sin(a * 5 - t * 1.1 + k * 2.1) * 0.3 + Math.sin(a * 2 + t * 0.7 - k) * 0.4;
+        const r = raio + A * w;
+        const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+      ctx.lineWidth = Math.max(1, W * 0.0035) * (1 - k * 0.15);
+      const alfa = presEsc * (0.55 - k * 0.1) * (0.5 + 0.5 * Math.min(1, nivel * 1.5 + 0.2));
+      ctx.strokeStyle = (k % 2) ? "rgba(150,110,255," + alfa + ")" : "rgba(90,170,255," + alfa + ")";
+      ctx.shadowColor = "rgba(110,140,255,0.9)";
+      ctx.shadowBlur = W * 0.02;
+      ctx.stroke();
+    }
+    ctx.shadowBlur = 0;
+  }
+
+  function internas(W, cx, cy, R, t) {
+    if (presResp < 0.01) return;
+    for (let j = 0; j < 3; j++) {
+      const fase = ((t * 0.18) + j / 3) % 1;
+      const r = R * 0.9 * fase;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.lineWidth = Math.max(1, W * 0.0025);
+      ctx.strokeStyle = "rgba(110,160,255," + (presResp * 0.2 * (1 - fase)) + ")";
+      ctx.stroke();
+    }
+  }
+
+  function quadro(agora) {
+    const t = (agora - t0) / 1000;
+    nivel += (alvoNivel - nivel) * (alvoNivel > nivel ? 0.35 : 0.06);
+    presEsc += ((estado === "escutando" ? 1 : 0) - presEsc) * 0.08;
+    presResp += ((estado === "respondendo" ? 1 : 0) - presResp) * 0.06;
+    const W = canvas.width, H = canvas.height;
+    ctx.clearRect(0, 0, W, H);
+    ctx.globalCompositeOperation = "lighter";
+    const cx = W / 2, cy = H * (410 / 820), R = W * (292 / 772);
+    ondas(W, cx, cy, R, t);
+    internas(W, cx, cy, R, t);
+    ctx.globalCompositeOperation = "source-over";
+    const repouso = estado === "repouso" && presEsc < 0.01 && presResp < 0.01 && nivel < 0.01;
+    if (repouso) { ctx.clearRect(0, 0, W, H); raf = 0; return; }
+    raf = requestAnimationFrame(quadro);
+  }
+  function iniciarLoop() { if (!raf) raf = requestAnimationFrame(quadro); }
+
+  return {
+    definirEstado(novo) { estado = novo; if (novo !== "escutando") alvoNivel = 0; iniciarLoop(); },
+    definirNivel(n) { alvoNivel = n; },
+    estado() { return estado; }
+  };
+})();
+
+/* ---------- Microfone (somente nível de voz para a esfera) ---------- */
+const Mic = (() => {
+  let stream = null, audioCtx = null, analisador = null, dados = null, raf = 0, ligado = false;
+  const btn = $("#btn-mic"), rotulo = $("#mic-rotulo"), nota = $("#mic-nota");
+  const NOTA_PADRAO = "A conversa com a IA será ativada na Etapa 6.";
+
+  function mostrar(estadoLigado, msg, erro) {
+    btn.setAttribute("aria-pressed", estadoLigado ? "true" : "false");
+    rotulo.textContent = estadoLigado ? "Escutando… toque para encerrar" : "Toque para ativar o microfone";
+    nota.textContent = msg || (estadoLigado ? "Por enquanto, a esfera apenas reage à sua voz. Nada é gravado." : NOTA_PADRAO);
+    nota.className = erro ? "erro" : "";
+  }
+  function medir() {
+    if (!ligado) return;
+    analisador.getByteTimeDomainData(dados);
+    let soma = 0;
+    for (let i = 0; i < dados.length; i++) { const d = (dados[i] - 128) / 128; soma += d * d; }
+    const rms = Math.sqrt(soma / dados.length);
+    Esfera.definirNivel(Math.max(0, Math.min(1, (rms - 0.012) * 7)));
+    raf = requestAnimationFrame(medir);
+  }
+  async function iniciar() {
+    if (ligado) return;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      mostrar(false, "O microfone não está disponível neste navegador.", true);
+      return;
+    }
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const AC = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new AC();
+      if (audioCtx.state === "suspended") await audioCtx.resume();
+      const fonte = audioCtx.createMediaStreamSource(stream);
+      analisador = audioCtx.createAnalyser();
+      analisador.fftSize = 1024;
+      dados = new Uint8Array(analisador.fftSize);
+      fonte.connect(analisador);
+      ligado = true;
+      Esfera.definirEstado("escutando");
+      mostrar(true);
+      medir();
+    } catch (e) {
+      limpar();
+      const nome = e && e.name;
+      if (nome === "NotAllowedError" || nome === "SecurityError") mostrar(false, "Permissão do microfone negada. Permita o acesso nos ajustes do iPhone e tente de novo.", true);
+      else if (nome === "NotFoundError") mostrar(false, "Nenhum microfone foi encontrado.", true);
+      else mostrar(false, "Não foi possível acessar o microfone.", true);
+    }
+  }
+  function limpar() {
+    ligado = false;
+    if (raf) cancelAnimationFrame(raf);
+    raf = 0;
+    if (stream) { stream.getTracks().forEach((t) => t.stop()); stream = null; }
+    if (audioCtx) { try { audioCtx.close(); } catch (e) {} audioCtx = null; }
+    analisador = null;
+  }
+  function parar(msg) {
+    limpar();
+    Esfera.definirEstado("repouso");
+    mostrar(false, msg);
+  }
+  btn.addEventListener("click", () => { if (ligado) parar(); else iniciar(); });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden && ligado) parar("Microfone desligado ao sair do aplicativo.");
+  });
+  return { ativo: () => ligado, parar };
+})();
+
+/* ---------- Configurações ---------- */
+function definir(id, texto, classe) {
+  const el = $("#" + id);
+  el.textContent = texto;
+  el.className = "est " + (classe || "neu");
+}
+function modoInstalado() {
+  return window.navigator.standalone === true ||
+    (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches);
+}
+function atualizarRede() {
+  const on = navigator.onLine;
+  definir("v-rede", on ? "Conectado" : "Sem conexão", on ? "ok" : "avs");
+  $("#faixa-offline").style.display = on ? "none" : "block";
+  if (on) carregarClima();
+}
+window.addEventListener("online", atualizarRede);
+window.addEventListener("offline", atualizarRede);
+
+function formatarMB(b) { return (b / 1048576).toFixed(1) + " MB"; }
+async function testarBanco() {
+  try {
+    const ant = await kv.get("aberturas");
+    const novo = (typeof ant === "number" ? ant : 0) + 1;
+    await kv.set("aberturas", novo);
+    const lido = await kv.get("aberturas");
+    if (lido === novo) {
+      definir("v-idb", "Funcionando", "ok");
+      $("#d-idb").textContent = "Abertura nº " + novo + " registrada neste aparelho";
+    } else definir("v-idb", "Leitura divergente", "err");
+  } catch (e) { definir("v-idb", "Falhou", "err"); }
+}
+function verificarPersistencia() {
+  if (!navigator.storage || !navigator.storage.persisted) {
+    definir("v-persist", "Não informado", "neu");
+    $("#d-persist").textContent = "Este navegador não informa o estado de proteção";
+    return;
+  }
+  navigator.storage.persisted().then((p) => {
+    definir("v-persist", p ? "Protegido" : "Não protegido", p ? "ok" : "avs");
+    $("#btn-persist").hidden = p || !navigator.storage.persist;
+    if (navigator.storage.estimate) {
+      return navigator.storage.estimate().then((e) => {
+        if (e && typeof e.quota === "number") $("#d-persist").textContent = "Usado: " + formatarMB(e.usage || 0) + " de cerca de " + formatarMB(e.quota);
+      });
+    }
+  }).catch(() => definir("v-persist", "Não informado", "neu"));
+}
+$("#btn-persist").addEventListener("click", () => {
+  navigator.storage.persist().then((ok) => {
+    if (ok) { definir("v-persist", "Protegido", "ok"); $("#btn-persist").hidden = true; }
+    else definir("v-persist", "Pedido recusado", "avs");
+  });
+});
+async function abrirConfig() {
+  definir("v-versao", VERSAO_APP, "neu");
+  definir("v-modo", modoInstalado() ? "Instalado" : "Safari (não instalado)", modoInstalado() ? "ok" : "avs");
+  atualizarRede();
+  const cid = await cidadeAtual();
+  $("#cfg-cidade").textContent = cid.nome;
+  testarBanco();
+  verificarPersistencia();
+}
+
+/* Busca de cidade */
+async function buscarCidade() {
+  const termo = $("#inp-cidade").value.trim();
+  const caixa = $("#res-cidades");
+  caixa.textContent = "";
+  if (termo.length < 2) { caixa.textContent = "Digite pelo menos 2 letras."; return; }
+  caixa.textContent = "Buscando…";
+  try {
+    const r = await fetch("https://geocoding-api.open-meteo.com/v1/search?name=" + encodeURIComponent(termo) + "&count=5&language=pt&format=json");
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const j = await r.json();
+    const lista = (j && j.results) || [];
+    caixa.textContent = "";
+    if (!lista.length) { caixa.textContent = "Nenhuma cidade encontrada."; return; }
+    lista.forEach((c) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "resultado-cidade";
+      b.textContent = c.name;
+      const s = document.createElement("small");
+      s.textContent = [c.admin1, c.country].filter(Boolean).join(", ");
+      b.appendChild(s);
+      b.addEventListener("click", async () => {
+        try { await kv.set("cidade", { nome: c.name, lat: c.latitude, lon: c.longitude }); } catch (e) {}
+        $("#cfg-cidade").textContent = c.name;
+        caixa.textContent = "Cidade alterada para " + c.name + ".";
+        $("#inp-cidade").value = "";
+        $("#clima-texto").textContent = "Carregando clima…";
+        carregarClima();
+      });
+      caixa.appendChild(b);
+    });
+  } catch (e) {
+    caixa.textContent = navigator.onLine ? "A busca de cidades falhou. Tente novamente." : "Sem conexão. A busca de cidades precisa de internet.";
+  }
+}
+$("#btn-buscar-cidade").addEventListener("click", buscarCidade);
+$("#inp-cidade").addEventListener("keydown", (e) => { if (e.key === "Enter") buscarCidade(); });
+
+/* ---------- Service Worker e atualização ---------- */
+(function () {
+  if (!("serviceWorker" in navigator)) { definir("v-sw", "Indisponível", "err"); return; }
+  const tinhaControlador = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register("./sw.js").then(() => navigator.serviceWorker.ready).then(() => {
+    definir("v-sw", navigator.serviceWorker.controller ? "Ativo" : "Pronto — reabra o app", navigator.serviceWorker.controller ? "ok" : "avs");
+  }).catch(() => definir("v-sw", "Falhou", "err"));
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (navigator.serviceWorker.controller) definir("v-sw", "Ativo", "ok");
+    if (tinhaControlador) $("#aviso-atualizacao").style.display = "flex";
+  });
+  $("#btn-atualizar").addEventListener("click", () => location.reload());
+})();
+
+atualizarRede();
+</script>
+</body>
+</html>
