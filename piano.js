@@ -119,16 +119,16 @@
     const barra = el("piano-barra"), prog = el("piano-barra-i");
     barra.hidden = false; prog.style.width = "0%";
     mostrarEstado("Carregando o piano de cauda…");
-    let feitos = 0, falhas = 0;
+    let feitos = 0, falhas = 0, primeiraFalha = "";
     await Promise.all(AMOSTRAS.map(async function (a) {
       try {
         const url = "samples/" + a.nome + ".mp3";
         const r = await fetch(url);
-        if (!r.ok) throw new Error("HTTP " + r.status);
+        if (!r.ok) { if (!primeiraFalha) primeiraFalha = url + " (erro " + r.status + ")"; throw new Error("HTTP " + r.status); }
         /* Guarda o som para uso offline, mesmo na primeira visita (antes de o Service Worker assumir o controle). */
         try { if (window.caches) { const c = await caches.open("mt-samples-v1"); await c.put(url, r.clone()); } } catch (e) {}
         buffers[a.midi] = await decodificar(await r.arrayBuffer());
-      } catch (e) { falhas++; }
+      } catch (e) { falhas++; if (!primeiraFalha) primeiraFalha = "samples/" + a.nome + ".mp3 (" + (e && e.message ? e.message : "falha") + ")"; }
       feitos++;
       prog.style.width = Math.round(feitos / AMOSTRAS.length * 100) + "%";
     }));
@@ -138,10 +138,10 @@
       carregado = true;
       mostrarEstado("Piano de cauda pronto. Toque nas teclas.");
     } else if (falhas < AMOSTRAS.length) {
-      mostrarEstado("Faltam " + falhas + " de " + AMOSTRAS.length + " arquivos de som. Confira a pasta samples no GitHub.", true);
+      mostrarEstado("Faltam " + falhas + " de " + AMOSTRAS.length + " arquivos de som. Primeiro com problema: " + primeiraFalha, true);
     } else {
       mostrarEstado(navigator.onLine
-        ? "Os arquivos de som não foram encontrados. Confira a pasta samples no GitHub."
+        ? "Os arquivos de som não foram encontrados. Primeiro com problema: " + primeiraFalha + ". Confira a pasta samples no GitHub."
         : "Sem conexão e o piano ainda não foi guardado. Abra esta aba uma vez com internet.", true);
     }
   }
