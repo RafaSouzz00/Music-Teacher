@@ -112,6 +112,50 @@
     e.className = "piano-estado" + (erro ? " erro" : "");
   }
 
+  const VERSAO_PIANO = "3.2";
+
+  /* Pacote único (piano-sons.bin): [4 bytes = tamanho do cabeçalho][cabeçalho JSON][arquivos MP3 em sequência] */
+  async function lerPacote(prog) {
+    const r = await fetch("piano-sons.bin");
+    if (!r.ok) return { ok: false, status: r.status };
+    try { if (window.caches) { const c = await caches.open("mt-samples-v1"); await c.put(r.url, r.clone()); } } catch (e) {}
+    const ab = await r.arrayBuffer();
+    const dv = new DataView(ab);
+    const tamCab = dv.getUint32(0);
+    const meta = JSON.parse(new TextDecoder().decode(new Uint8Array(ab, 4, tamCab)));
+    let pos = 4 + tamCab, feitos = 0, falhas = 0;
+    const fatias = meta.map(function (n) { const f = ab.slice(pos, pos + n.l); pos += n.l; return { m: n.m, f: f }; });
+    await Promise.all(fatias.map(async function (x) {
+      try { buffers[x.m] = await decodificar(x.f); } catch (e) { falhas++; }
+      feitos++; prog.style.width = Math.round(feitos / fatias.length * 100) + "%";
+    }));
+    return { ok: true, total: fatias.length, falhas: falhas };
+  }
+
+  /* Arquivos separados (modo antigo): aceita samples/, Samples/ ou a raiz do site. */
+  async function lerArquivos(prog, locais) {
+    const PASTAS = ["samples/", "Samples/", ""];
+    let pastaOk = null, feitos = 0, falhas = 0;
+    await Promise.all(AMOSTRAS.map(async function (a) {
+      let r = null;
+      const ordem = pastaOk !== null ? [pastaOk].concat(PASTAS.filter(function (x) { return x !== pastaOk; })) : PASTAS;
+      for (let i = 0; i < ordem.length; i++) {
+        const nomeLocal = ordem[i] === "" ? "raiz" : ordem[i];
+        try {
+          const resp = await fetch(ordem[i] + a.nome + ".mp3");
+          if (resp.ok) { r = resp; pastaOk = ordem[i]; break; }
+          if (!(nomeLocal in locais)) locais[nomeLocal] = "erro " + resp.status;
+        } catch (e) { if (!(nomeLocal in locais)) locais[nomeLocal] = "falha de rede"; }
+      }
+      if (r) {
+        try { if (window.caches) { const c = await caches.open("mt-samples-v1"); await c.put(r.url, r.clone()); } } catch (e) {}
+        try { buffers[a.midi] = await decodificar(await r.arrayBuffer()); } catch (e) { falhas++; }
+      } else { falhas++; }
+      feitos++; prog.style.width = Math.round(feitos / AMOSTRAS.length * 100) + "%";
+    }));
+    return falhas;
+  }
+
   async function carregarAmostras() {
     if (carregado || carregando) return;
     carregando = true;
@@ -119,45 +163,31 @@
     const barra = el("piano-barra"), prog = el("piano-barra-i");
     barra.hidden = false; prog.style.width = "0%";
     mostrarEstado("Carregando o piano de cauda…");
-    let feitos = 0, falhas = 0, primeiraFalha = "";
-    /* Pastas aceitas, nesta ordem: samples/, Samples/ (o iPhone capitaliza a primeira letra) e a raiz do site. */
-    const PASTAS = ["samples/", "Samples/", ""];
-    let pastaOk = null;
-    await Promise.all(AMOSTRAS.map(async function (a) {
-      let r = null;
-      const ordem = pastaOk !== null ? [pastaOk].concat(PASTAS.filter(function (x) { return x !== pastaOk; })) : PASTAS;
-      for (let i = 0; i < ordem.length; i++) {
-        const url = ordem[i] + a.nome + ".mp3";
-        try {
-          const resp = await fetch(url);
-          if (resp.ok) { r = resp; pastaOk = ordem[i]; break; }
-          if (!primeiraFalha && i === 0) primeiraFalha = new URL(url, location.href).href + " (erro " + resp.status + ")";
-        } catch (e) {
-          if (!primeiraFalha && i === 0) primeiraFalha = new URL(url, location.href).href + " (" + (e && e.message ? e.message : "falha") + ")";
-        }
-      }
-      if (r) {
-        try {
-          /* Guarda o som para uso offline, mesmo na primeira visita (antes de o Service Worker assumir o controle). */
-          if (window.caches) { const c = await caches.open("mt-samples-v1"); await c.put(r.url, r.clone()); }
-        } catch (e) {}
-        try { buffers[a.midi] = await decodificar(await r.arrayBuffer()); }
-        catch (e) { falhas++; if (!primeiraFalha) primeiraFalha = a.nome + ".mp3 não pôde ser decodificado"; }
-      } else { falhas++; }
-      feitos++;
-      prog.style.width = Math.round(feitos / AMOSTRAS.length * 100) + "%";
-    }));
+    const locais = {};
+    let falhas = AMOSTRAS.length;
+    try {
+      const pac = await lerPacote(prog);
+      if (pac.ok) falhas = pac.falhas + Math.max(0, AMOSTRAS.length - pac.total);
+      else locais["pacote piano-sons.bin"] = "erro " + pac.status;
+    } catch (e) { locais["pacote piano-sons.bin"] = "falha: " + (e && e.message ? e.message : "desconhecida"); }
+    if (Object.keys(buffers).length < AMOSTRAS.length) {
+      falhas = await lerArquivos(prog, locais);
+    }
     barra.hidden = true;
     carregando = false;
-    if (falhas === 0) {
+    const encontrados = Object.keys(buffers).length;
+    if (encontrados === AMOSTRAS.length) {
       carregado = true;
       mostrarEstado("Piano de cauda pronto. Toque nas teclas.");
-    } else if (falhas < AMOSTRAS.length) {
-      mostrarEstado("Faltam " + falhas + " de " + AMOSTRAS.length + " arquivos de som. Primeiro com problema: " + primeiraFalha + ". Abra esse endereço no Safari para testar.", true);
     } else {
-      mostrarEstado(navigator.onLine
-        ? "Os arquivos de som não foram encontrados. Primeiro com problema: " + primeiraFalha + ". Abra esse endereço no Safari para testar."
-        : "Sem conexão e o piano ainda não foi guardado. Abra esta aba uma vez com internet.", true);
+      const lista = Object.keys(locais).map(function (k) { return k + ": " + locais[k]; }).join(" · ");
+      if (encontrados === 0) {
+        mostrarEstado(navigator.onLine
+          ? "Não encontrei os sons do piano. Locais tentados — " + lista + ". [piano.js " + VERSAO_PIANO + "]"
+          : "Sem conexão e o piano ainda não foi guardado. Abra esta aba uma vez com internet. [piano.js " + VERSAO_PIANO + "]", true);
+      } else {
+        mostrarEstado("Carreguei " + encontrados + " de " + AMOSTRAS.length + " sons. " + lista + ". [piano.js " + VERSAO_PIANO + "]", true);
+      }
     }
   }
 
