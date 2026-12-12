@@ -120,16 +120,30 @@
     barra.hidden = false; prog.style.width = "0%";
     mostrarEstado("Carregando o piano de cauda…");
     let feitos = 0, falhas = 0, primeiraFalha = "";
+    /* Pastas aceitas, nesta ordem: samples/, Samples/ (o iPhone capitaliza a primeira letra) e a raiz do site. */
+    const PASTAS = ["samples/", "Samples/", ""];
+    let pastaOk = null;
     await Promise.all(AMOSTRAS.map(async function (a) {
-      try {
-        const url = "samples/" + a.nome + ".mp3";
-        const abs = new URL(url, location.href).href;
-        const r = await fetch(url);
-        if (!r.ok) { if (!primeiraFalha) primeiraFalha = abs + " (erro " + r.status + ")"; throw new Error("HTTP " + r.status); }
-        /* Guarda o som para uso offline, mesmo na primeira visita (antes de o Service Worker assumir o controle). */
-        try { if (window.caches) { const c = await caches.open("mt-samples-v1"); await c.put(url, r.clone()); } } catch (e) {}
-        buffers[a.midi] = await decodificar(await r.arrayBuffer());
-      } catch (e) { falhas++; if (!primeiraFalha) primeiraFalha = new URL("samples/" + a.nome + ".mp3", location.href).href + " (" + (e && e.message ? e.message : "falha") + ")"; }
+      let r = null;
+      const ordem = pastaOk !== null ? [pastaOk].concat(PASTAS.filter(function (x) { return x !== pastaOk; })) : PASTAS;
+      for (let i = 0; i < ordem.length; i++) {
+        const url = ordem[i] + a.nome + ".mp3";
+        try {
+          const resp = await fetch(url);
+          if (resp.ok) { r = resp; pastaOk = ordem[i]; break; }
+          if (!primeiraFalha && i === 0) primeiraFalha = new URL(url, location.href).href + " (erro " + resp.status + ")";
+        } catch (e) {
+          if (!primeiraFalha && i === 0) primeiraFalha = new URL(url, location.href).href + " (" + (e && e.message ? e.message : "falha") + ")";
+        }
+      }
+      if (r) {
+        try {
+          /* Guarda o som para uso offline, mesmo na primeira visita (antes de o Service Worker assumir o controle). */
+          if (window.caches) { const c = await caches.open("mt-samples-v1"); await c.put(r.url, r.clone()); }
+        } catch (e) {}
+        try { buffers[a.midi] = await decodificar(await r.arrayBuffer()); }
+        catch (e) { falhas++; if (!primeiraFalha) primeiraFalha = a.nome + ".mp3 não pôde ser decodificado"; }
+      } else { falhas++; }
       feitos++;
       prog.style.width = Math.round(feitos / AMOSTRAS.length * 100) + "%";
     }));
