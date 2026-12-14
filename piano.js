@@ -654,6 +654,9 @@
   /* Interface para as próximas etapas (teoria, Professor Visual e IA) */
   window.MTPiano = {
     tocarNotas: tocarNotas,
+    /* Nota avulsa (usada pelo Professor Visual): liga ao tocar e solta ao levantar o dedo. */
+    nota: function (m, vel) { destravar(); if (!carregado && !carregando) carregarAmostras(); pressionadas.add(m); sustentadas.delete(m); return ligar(m, vel || 90); },
+    soltar: function (m) { soltarNota(m); },
     parar: function () { cancelarSequencia(); soltarTudo(); },
     faixa: { min: MIDI_MIN, max: MIDI_MAX },
     nomeSolfejo: function (m) { return NOMES_SOL[m % 12] + (Math.floor(m / 12) - 1); },
