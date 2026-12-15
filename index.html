@@ -282,6 +282,11 @@
   .pv-msg { margin: 4px 10px; padding: 10px 12px; border-radius: 10px; font-size: 13px; line-height: 1.45; border: 1px solid var(--borda); background: rgba(255,255,255,.05); }
   .pv-msg.erro { border-color: rgba(255,107,122,.55); background: rgba(255,107,122,.1); color: #ffd2d7; }
   .pv-msg.info { border-color: rgba(74,144,255,.45); background: rgba(74,144,255,.1); color: #d4e3ff; }
+  .pv-mic { display: flex; align-items: center; gap: 8px; margin: 2px 10px; font-size: 12px; color: var(--suave); }
+  .pv-mic-barra { width: 70px; height: 8px; border-radius: 4px; background: rgba(255,255,255,.1); overflow: hidden; flex-shrink: 0; }
+  .pv-mic-barra i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #4ade80, #4a90ff); transition: width .06s; }
+  .pv-mic-ouvi { font-weight: 600; color: #dfe2f7; flex: 1; }
+  .pv-mic .btn-peq { min-height: 34px; padding: 4px 10px; font-size: 12px; }
   .pv-campo { position: relative; flex: 1; min-height: 220px; }
   .pv-campo canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
   .pv-teclas { position: relative; height: 132px; flex-shrink: 0; touch-action: none; background: #05050d; }
@@ -362,6 +367,12 @@
             <button type="button" id="pv-sair" class="btn-peq">‹ Sair</button>
             <div id="pv-titulo" class="pv-titulo"></div>
             <div id="pv-prog" class="pv-prog"></div>
+          </div>
+          <div id="pv-mic" class="pv-mic" hidden>
+            <span class="pv-mic-rot">Microfone</span>
+            <div class="pv-mic-barra"><i id="pv-mic-nivel"></i></div>
+            <span id="pv-mic-ouvi" class="pv-mic-ouvi"></span>
+            <button type="button" id="pv-mic-btn" class="btn-peq" hidden>Reativar microfone</button>
           </div>
           <div id="pv-msg" class="pv-msg" hidden></div>
           <div class="pv-campo"><canvas id="pv-canvas"></canvas></div>
@@ -2326,6 +2337,7 @@ const tolMs = (nv) => Math.round(NIVEIS[nv].tol * 60000 / NIVEIS[nv].bpm);
 
 /* ---------- Geração dos exercícios ---------- */
 const MIN_M = 60, MAX_M = 84; /* C4 a C6 */
+const COMP_MIC_MS = 50; /* atraso estimado da detecção pelo microfone, descontado do tempo medido */
 const SEMIS_MAIOR = [0, 2, 4, 5, 7, 9, 11];
 function escalaMaiorNotas(tonica, oitavas) {
   const nomes = T.escreverLista(tonica, T.FORM.maior);
@@ -2434,6 +2446,7 @@ async function prepararSom() {
 }
 const notasSoando = {};
 function somLigar(m) {
+  if (J.entrada === "microfone") return; /* evita que o microfone ouça o próprio aplicativo */
   const p = P(); if (!p) return;
   if (p.nota) { p.nota(m, 88); notasSoando[m] = true; }
   else p.tocarNotas([m], { modo: "junto", duracao: 0.7, vel: 88 });
@@ -2443,11 +2456,115 @@ function somDesligar(m) {
   delete notasSoando[m]; p.soltar(m);
 }
 
+
+/* ============================================================
+   RECONHECIMENTO DE NOTAS PELO MICROFONE
+   Método: espectro (FFT) lido por semitom entre G3 e G♯6, detecção de ataques
+   (subida brusca de energia acima do ruído do ambiente) e descarte dos harmônicos
+   de notas mais graves tocadas ao mesmo tempo. É uma estimativa, não uma transcrição perfeita.
+   ============================================================ */
+const MicIn = (function () {
+  const M0 = 55, M1 = 92, SNR = 6, SUBIDA = 2.2, RESFRIA = 150, GRUPO = 90, REL = 0.3, RAZAO_HARM = 0.35, SNR_FINAL = 12, LOW = 0.5, RECENTE = 800, POS_FRIO = 300;
+  const HARM = [12, 19, 24, 28, 31, 34, 35, 36];
+  let stream = null, ac = null, an = null, dB = null, tempo = null, raf = 0, ligado = false, cb = {};
+  let piso = {}, ema = {}, frio = {}, calib = null, pend = [], pendT = 0, t0 = 0, recentes = [];
+  const freq = (m) => 440 * Math.pow(2, (m - 69) / 12);
+  function energias() {
+    an.getFloatFrequencyData(dB);
+    const binHz = ac.sampleRate / an.fftSize, E = {};
+    for (let m = M0 - 1; m <= M1 + 1; m++) {
+      const f = freq(m);
+      const lo = Math.max(1, Math.floor(f * Math.pow(2, -0.45 / 12) / binHz)), hi = Math.min(dB.length - 1, Math.ceil(f * Math.pow(2, 0.45 / 12) / binHz));
+      let mx = -200; for (let b = lo; b <= hi; b++) if (dB[b] > mx) mx = dB[b];
+      E[m] = Math.pow(10, mx / 20);
+    }
+    let ml = -200; for (let b = Math.floor(62 / binHz); b <= Math.ceil(190 / binHz); b++) if (dB[b] > ml) ml = dB[b];
+    E.low = Math.pow(10, ml / 20);
+    return E;
+  }
+  function nivelRms() {
+    an.getFloatTimeDomainData(tempo);
+    let s = 0; for (let i = 0; i < tempo.length; i++) s += tempo[i] * tempo[i];
+    return Math.sqrt(s / tempo.length);
+  }
+  function emitir(E, agora) {
+    const cand = {}; pend.forEach(function (m) { cand[m] = E[m]; });
+    let emax = 0; for (const k in cand) if (cand[k] > emax) emax = cand[k];
+    const ok = Object.keys(cand).map(Number).sort(function (a, b) { return a - b; }).filter(function (m) {
+      return cand[m] >= REL * emax && cand[m] > piso[m] * SNR_FINAL && cand[m] >= E[m - 1] && cand[m] >= E[m + 1];
+    });
+    recentes = recentes.filter(function (r) { return agora - r.t < RECENTE; });
+    const ref = Object.assign({}, cand);
+    recentes.forEach(function (r) { if (ref[r.m] === undefined) ref[r.m] = E[r.m]; });
+    /* Vazamento espectral: um semitom vizinho de uma nota recente e mais forte não é uma nota nova. */
+    const vazamento = function (m) { return recentes.some(function (r) { return Math.abs(r.m - m) === 1 && E[r.m] >= 0.8 * cand[m]; }); };
+    const finais = ok.filter(function (m) { return !vazamento(m) && !HARM.some(function (d) { return ref[m - d] !== undefined && ref[m - d] >= RAZAO_HARM * cand[m]; }); });
+    const atraso = agora - pendT;
+    pend.forEach(function (m) { frio[m] = agora + POS_FRIO; ema[m] = Math.max(ema[m], E[m]); });
+    if (E.low > piso.low * SNR_FINAL && E.low >= LOW * emax) { if (cb.grave) cb.grave(); return; }
+    finais.forEach(function (m) { recentes.push({ m: m, t: agora }); if (cb.nota) cb.nota(m, cand[m], pendT - t0, atraso); });
+  }
+  function quadro() {
+    if (!ligado) return;
+    raf = requestAnimationFrame(quadro);
+    const agora = performance.now();
+    const E = energias();
+    if (cb.nivel) cb.nivel(nivelRms());
+    if (calib) {
+      calib.n++;
+      for (const m in E) { calib.max[m] = Math.max(calib.max[m] || 0, E[m]); calib.soma[m] = (calib.soma[m] || 0) + E[m]; }
+      if (agora >= calib.fim) {
+        for (const m in E) { piso[m] = Math.max(calib.soma[m] / calib.n * 2, calib.max[m] * 1.2, 1e-6); ema[m] = piso[m]; }
+        calib = null; if (cb.calibrado) cb.calibrado();
+      }
+      return;
+    }
+    for (let m = M0; m <= M1; m++) {
+      const e = E[m], b = ema[m];
+      if (e > piso[m] * SNR && e > b * SUBIDA && e >= E[m - 1] && e >= E[m + 1] && agora - (frio[m] || 0) > RESFRIA) {
+        pend.push(m); frio[m] = agora; if (pend.length === 1) pendT = agora;
+      }
+      ema[m] = b + (e - b) * (e > b ? 0.06 : 0.04);
+    }
+    if (pend.length && agora - pendT >= GRUPO) { emitir(E, agora); pend = []; }
+  }
+  async function iniciar(callbacks, calibMs) {
+    cb = callbacks || {};
+    try {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return { erro: "O microfone não está disponível neste navegador." };
+      const AC = window.AudioContext || window.webkitAudioContext;
+      ac = new AC();
+      if (ac.state === "suspended") { try { await ac.resume(); } catch (e) {} }
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+      an = ac.createAnalyser(); an.fftSize = 8192; an.smoothingTimeConstant = 0; an.minDecibels = -140; an.maxDecibels = 0;
+      ac.createMediaStreamSource(stream).connect(an);
+      dB = new Float32Array(an.frequencyBinCount); tempo = new Float32Array(an.fftSize);
+      piso = {}; ema = {}; frio = {}; pend = []; recentes = []; t0 = performance.now();
+      calib = { n: 0, max: {}, soma: {}, fim: performance.now() + (calibMs || 1200) };
+      ligado = true; raf = requestAnimationFrame(quadro);
+      return { ok: true };
+    } catch (e) {
+      limpar();
+      const n = e && e.name;
+      if (n === "NotAllowedError" || n === "SecurityError") return { erro: "Permissão do microfone negada. Permita o acesso nos ajustes do iPhone e tente de novo." };
+      if (n === "NotFoundError") return { erro: "Nenhum microfone foi encontrado." };
+      return { erro: "Não foi possível acessar o microfone." };
+    }
+  }
+  function limpar() {
+    ligado = false; cancelAnimationFrame(raf); raf = 0;
+    if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
+    if (ac) { try { ac.close(); } catch (e) {} ac = null; }
+    an = null; calib = null; pend = [];
+  }
+  return { iniciar: iniciar, parar: limpar, ativo: function () { return ligado; } };
+})();
+
 /* ============================================================
    PROFESSOR VISUAL
    ============================================================ */
-const CFG = { exercicio: "escala-do", nivel: "facil", modo: "treino", auto: true, aviso: "" };
-const J = { estado: "config", ex: null, nivel: "facil", modo: "treino", evs: [], i: 0, beat: -3, bpm: 60, erros: 0, erradas: {}, ultimo: 0, raf: 0, t0: 0, aterminar: 0, pausaInfo: null, teclas: {} };
+const CFG = { exercicio: "escala-do", nivel: "facil", modo: "treino", auto: true, aviso: "", entrada: "microfone" };
+const J = { entrada: "virtual", estado: "config", ex: null, nivel: "facil", modo: "treino", evs: [], i: 0, beat: -3, bpm: 60, erros: 0, erradas: {}, ultimo: 0, raf: 0, t0: 0, aterminar: 0, pausaInfo: null, teclas: {} };
 let canvas, ctx2d, cw = 0, ch = 0, geom = null;
 
 function gravarCfg() { try { kv.set("visual:cfg", CFG); } catch (e) {} }
@@ -2585,14 +2702,38 @@ async function iniciarExercicio(exId, nivel, modo) {
   J.evs = GERADORES[exId](nivel).map(function (e) { e.tocadas = []; e.faltam = e.notas.slice(); e.errou = 0; e.perdida = false; e.devs = []; e.resolvido = false; return e; });
   J.bpm = NIVEIS[nivel].bpm; J.i = 0; J.beat = -3; J.erros = 0; J.erradas = {}; J.estado = "jogando";
   J.pausaInfo = null; J.t0 = performance.now(); J.ultimo = 0; J.aterminar = 0;
+  J.entrada = CFG.entrada === "microfone" ? "microfone" : "virtual";
   mostrarPainel("pv-jogo");
   el("pv-titulo").textContent = ex.nome + " · " + NIVEIS[nivel].nome + " · " + (modo === "treino" ? "Treino" : "Avaliação");
+  el("pv-mic").hidden = J.entrada !== "microfone";
+  let promessaMic = null;
+  if (J.entrada === "microfone") {
+    J.estado = "calibrando";
+    el("pv-mic-ouvi").textContent = ""; el("pv-mic-btn").hidden = true;
+    promessaMic = MicIn.iniciar({
+      nota: function (m, e, t, atraso) { if (J.estado === "jogando" || J.estado === "pausado") { ouviu(m); aoTocar(m, "mic", atraso); } },
+      grave: function () { if (J.estado === "jogando" || J.estado === "pausado") el("pv-mic-ouvi").textContent = "Nota grave demais: toque a partir do Dó central"; },
+      nivel: function (v) { el("pv-mic-nivel").style.width = Math.min(100, Math.round(Math.sqrt(v) * 260)) + "%"; },
+      calibrado: function () { if (J.estado === "calibrando") { J.estado = "jogando"; mostrarMsg("Pode tocar. Toque cada nota quando ela chegar à linha, no seu teclado.", "info"); } }
+    }, 1200);
+  }
   requestAnimationFrame(function () {
     ajustarCanvas(); montarTeclado(); rotularTeclas(); atualizarProgresso();
-    mostrarMsg("Toque cada nota quando ela chegar à linha. Se errar, o exercício pausa até você tocar a nota certa.", "info");
-    prepararSom().then(function (ok) { if (!ok) mostrarMsg("O som do piano não está disponível. Abra a aba Piano uma vez, com internet, para carregá-lo. O exercício funciona mesmo sem som.", "erro"); });
+    if (J.entrada === "microfone") {
+      mostrarMsg("Calibrando o ruído do ambiente: fique em silêncio por 1 segundo.", "info");
+      promessaMic.then(function (r) {
+        if (r && r.erro) { MicIn.parar(); J.entrada = "virtual"; J.estado = "jogando"; el("pv-mic").hidden = true; mostrarMsg(r.erro + " Use o teclado virtual da tela.", "erro"); }
+      });
+    } else {
+      mostrarMsg("Toque cada nota quando ela chegar à linha. Se errar, o exercício pausa até você tocar a nota certa.", "info");
+      prepararSom().then(function (ok) { if (!ok) mostrarMsg("O som do piano não está disponível. Abra a aba Piano uma vez, com internet, para carregá-lo. O exercício funciona mesmo sem som.", "erro"); });
+    }
     cancelAnimationFrame(J.raf); J.raf = requestAnimationFrame(laco);
   });
+}
+function ouviu(m) {
+  const nome = nomeN(T.escolherRaiz(mod(m, 12), T.FORM.maior));
+  el("pv-mic-ouvi").textContent = "Ouvi: " + nome;
 }
 function atualizarProgresso() { el("pv-prog").textContent = Math.min(J.i, J.evs.length) + " / " + J.evs.length; }
 function laco(ts) {
@@ -2604,33 +2745,46 @@ function laco(ts) {
     if (ev && J.beat > ev.beat + NIVEIS[J.nivel].miss) {
       ev.perdida = true; J.estado = "pausado"; J.pausaInfo = { tipo: "perdida" };
       const nomes = ev.notas.filter(function (m) { return ev.tocadas.indexOf(m) < 0; }).map(function (m) { return nomeN(ev.nomes[ev.notas.indexOf(m)]); });
-      mostrarMsg("Você não tocou " + (ev.notas.length === 1 ? nomes[0] : "o acorde " + ev.titulo) + " a tempo. " + ev.dica + " Toque " + nomes.join(", ") + " para continuar.", "erro");
+      mostrarMsg("Você não tocou " + (ev.notas.length === 1 ? nomes[0] : ev.titulo) + " a tempo. " + ev.dica + " Toque " + nomes.join(", ") + " para continuar.", "erro");
     }
   }
   desenhar();
-  if (J.estado === "jogando" || J.estado === "pausado" || J.estado === "fim-pendente") J.raf = requestAnimationFrame(laco);
+  if (J.estado === "jogando" || J.estado === "pausado" || J.estado === "fim-pendente" || J.estado === "calibrando") J.raf = requestAnimationFrame(laco);
 }
 function limparVermelhas() { for (const m in J.teclas) J.teclas[m].classList.remove("erro"); }
-function aoTocar(m, aperto) {
-  somLigar(m);
-  J.teclas[m] && J.teclas[m].classList.add("ativa");
+function aoTocar(m, origem, atrasoMs) {
+  const mic = origem === "mic";
+  if (!mic) { somLigar(m); J.teclas[m] && J.teclas[m].classList.add("ativa"); }
   if (J.estado !== "jogando" && J.estado !== "pausado") return;
   const ev = J.evs[J.i];
   if (!ev) return;
-  if (ev.faltam.indexOf(m) >= 0) {
+  let alvo = m;
+  if (mic) {
+    /* No microfone vale a nota (qualquer oitava): o aparelho não sabe em qual oitava o teclado está. */
+    const pc = mod(m, 12);
+    const iguais = ev.faltam.filter(function (x) { return mod(x, 12) === pc; });
+    if (iguais.length) alvo = iguais.reduce(function (a, b) { return Math.abs(b - m) < Math.abs(a - m) ? b : a; });
+    else if (ev.tocadas.some(function (x) { return mod(x, 12) === pc; })) return; /* repetição da nota já tocada */
+    else {
+      const ref = ev.faltam[0]; let d = mod(m - ref + 6, 12) - 6; let mostrado = ref + d;
+      if (mostrado < MIN_M) mostrado += 12; if (mostrado > MAX_M) mostrado -= 12;
+      alvo = mostrado;
+    }
+  }
+  if (ev.faltam.indexOf(alvo) >= 0) {
     if (J.estado === "jogando" && J.beat < ev.beat - 2.5) return; /* cedo demais: ignora */
-    ev.faltam.splice(ev.faltam.indexOf(m), 1); ev.tocadas.push(m);
-    ev.devs.push((J.beat - ev.beat) * 60000 / J.bpm);
-    J.teclas[m] && J.teclas[m].classList.add("ok");
-    setTimeout(function () { J.teclas[m] && J.teclas[m].classList.remove("ok"); }, 250);
+    ev.faltam.splice(ev.faltam.indexOf(alvo), 1); ev.tocadas.push(alvo);
+    ev.devs.push((J.beat - ev.beat) * 60000 / J.bpm - (mic ? (atrasoMs || 0) + COMP_MIC_MS : 0));
+    J.teclas[alvo] && J.teclas[alvo].classList.add("ok");
+    setTimeout(function () { J.teclas[alvo] && J.teclas[alvo].classList.remove("ok"); }, 250);
     if (J.estado === "pausado") { limparVermelhas(); J.estado = "jogando"; mostrarMsg("", ""); }
     if (!ev.faltam.length) resolver(ev);
-  } else if (ev.tocadas.indexOf(m) < 0) {
+  } else if (ev.tocadas.indexOf(alvo) < 0) {
     ev.errou++; J.erros++;
     ev.notas.forEach(function (n, k) { if (ev.faltam.indexOf(n) >= 0) { const nm = ev.nomes[k]; J.erradas[nm] = (J.erradas[nm] || 0) + 1; } });
-    J.teclas[m] && J.teclas[m].classList.add("erro");
+    J.teclas[alvo] && J.teclas[alvo].classList.add("erro");
     if (J.estado === "jogando") { J.estado = "pausado"; J.pausaInfo = { tipo: "erro" }; }
-    mostrarMsg(explicarErro(ev, m), "erro");
+    mostrarMsg(explicarErro(ev, alvo), "erro");
   }
 }
 function aoSoltar(m) { somDesligar(m); J.teclas[m] && J.teclas[m].classList.remove("ativa"); }
@@ -2660,17 +2814,18 @@ function calcularResultado() {
   };
 }
 async function finalizar() {
+  MicIn.parar();
   J.estado = "fim"; cancelAnimationFrame(J.raf);
   Object.keys(notasSoando).forEach(function (m) { somDesligar(Number(m)); });
   const r = calcularResultado();
-  const sessao = Object.assign({ ts: Date.now(), exercicio: J.ex.id, nomeExercicio: J.ex.nome, nivel: J.nivel, modo: J.modo, tipo: J.ex.tipo }, r);
+  const sessao = Object.assign({ ts: Date.now(), exercicio: J.ex.id, nomeExercicio: J.ex.nome, nivel: J.nivel, modo: J.modo, tipo: J.ex.tipo, entrada: J.entrada }, r);
   try { await gravarSessao(sessao); } catch (e) { sessao.falhaSalvar = true; }
   /* Ajuste automático de nível */
   let ajuste = "";
   if (CFG.auto) {
     const idx = ORDEM.indexOf(J.nivel);
-    if (r.nota >= 8.5 && idx < ORDEM.length - 1) { CFG.nivel = ORDEM[idx + 1]; ajuste = "Nível ajustado automaticamente de " + NIVEIS[J.nivel].nome + " para " + NIVEIS[CFG.nivel].nome + ", porque sua nota foi " + r.nota.toFixed(1).replace(".", ",") + " (8,5 ou mais)."; }
-    else if (r.nota < 4.5 && idx > 0) { CFG.nivel = ORDEM[idx - 1]; ajuste = "Nível ajustado automaticamente de " + NIVEIS[J.nivel].nome + " para " + NIVEIS[CFG.nivel].nome + ", porque sua nota foi " + r.nota.toFixed(1).replace(".", ",") + " (menos de 4,5)."; }
+    if (r.nota >= 8.5 && idx < ORDEM.length - 1) { CFG.nivel = ORDEM[idx + 1]; ajuste = "Nível ajustado automaticamente de " + NIVEIS[J.nivel].nome + " para " + NIVEIS[CFG.nivel].nome + ", porque sua nota foi " + r.nota.toFixed(1) + " (8,5 ou mais)."; }
+    else if (r.nota < 4.5 && idx > 0) { CFG.nivel = ORDEM[idx - 1]; ajuste = "Nível ajustado automaticamente de " + NIVEIS[J.nivel].nome + " para " + NIVEIS[CFG.nivel].nome + ", porque sua nota foi " + r.nota.toFixed(1) + " (menos de 4,5)."; }
     else CFG.nivel = J.nivel;
   } else CFG.nivel = J.nivel;
   CFG.exercicio = J.ex.id; CFG.aviso = ajuste; gravarCfg();
@@ -2757,7 +2912,7 @@ function metrica(rot, val) { return val === null ? null : h("div", { class: "met
 
 /* ---------- Tela de configuração ---------- */
 async function renderConfig() {
-  J.estado = "config"; cancelAnimationFrame(J.raf); clearTimeout(J.aterminar);
+  MicIn.parar(); J.estado = "config"; cancelAnimationFrame(J.raf); clearTimeout(J.aterminar);
   mostrarPainel("pv-config");
   const c = el("pv-config"); c.textContent = "";
   const sessoes = await lerSessoes();
@@ -2774,12 +2929,19 @@ async function renderConfig() {
   const selMd = h("select");
   [["treino", "Treino (com nomes das notas)"], ["avaliacao", "Avaliação (sem mostrar as respostas)"]].forEach(function (m) { selMd.appendChild(h("option", { value: m[0], texto: m[1], selected: m[0] === CFG.modo ? "selected" : false })); });
   selMd.addEventListener("change", function () { CFG.modo = selMd.value; gravarCfg(); });
+  const selEn = h("select");
+  [["virtual", "Teclado virtual (toque na tela)"], ["microfone", "Microfone (escuta o seu teclado)"]].forEach(function (m) { selEn.appendChild(h("option", { value: m[0], texto: m[1], selected: m[0] === CFG.entrada ? "selected" : false })); });
+  const ajudaMic = h("p", { class: "txt peq", texto: "" });
+  const atualizaAjuda = function () { ajudaMic.textContent = CFG.entrada === "microfone" ? "Coloque o celular perto do alto-falante do teclado (uns 20 a 30 cm), com volume médio e em ambiente silencioso. O app ouve as notas e aceita qualquer oitava. Funciona melhor com notas isoladas; acordes são mais difíceis. O som do app fica desligado para não ser ouvido de volta." : "As notas são tocadas no teclado da tela, com som de piano."; };
+  atualizaAjuda();
+  selEn.addEventListener("change", function () { CFG.entrada = selEn.value; gravarCfg(); atualizaAjuda(); });
   const chk = h("input", { type: "checkbox", id: "pv-auto", checked: CFG.auto ? "checked" : false });
   chk.addEventListener("change", function () { CFG.auto = chk.checked; gravarCfg(); });
   c.appendChild(h("div", { class: "card" },
     h("label", { class: "rot-campo", texto: "Exercício" }), selEx, desc,
     h("label", { class: "rot-campo", texto: "Nível" }), selNv,
     h("label", { class: "rot-campo", texto: "Modo" }), selMd,
+    h("label", { class: "rot-campo", texto: "Entrada das notas" }), selEn, ajudaMic,
     h("label", { class: "pv-check" }, chk, h("span", { texto: "Ajustar o nível automaticamente conforme meu desempenho" })),
     h("div", { class: "botoes-linha" }, h("button", { type: "button", class: "btn-peq cheio", texto: "Iniciar exercício", onclick: function () { iniciarExercicio(CFG.exercicio, CFG.nivel, CFG.modo); } }))
   ));
@@ -2787,7 +2949,7 @@ async function renderConfig() {
   c.appendChild(h("div", { class: "card" }, h("h3", { texto: "Recomendado para você" }),
     h("p", { class: "txt peq", texto: "Sugestões geradas por regras simples a partir do seu histórico real de exercícios." }),
     recs.map(function (r) { return h("div", { class: "rec" }, h("div", { class: "txt", texto: r.txt }), botaoIniciar("Praticar", r.ex, r.nv, r.modo)); })));
-  c.appendChild(h("p", { class: "txt peq", texto: "Entrada pelo teclado virtual. O reconhecimento de notas pelo microfone ainda não foi criado. O conector MIDI físico não está disponível no Safari do iPhone." }));
+  c.appendChild(h("p", { class: "txt peq", texto: "O reconhecimento pelo microfone é uma estimativa e pode errar, principalmente com ruído, acordes e notas muito graves. A conexão MIDI física não está disponível no Safari do iPhone." }));
 }
 
 /* ---------- Entrada por toque ---------- */
@@ -2805,6 +2967,7 @@ function ligarEntrada() {
   cont.addEventListener("contextmenu", function (e) { e.preventDefault(); });
 }
 function sair() {
+  MicIn.parar();
   J.estado = "config"; cancelAnimationFrame(J.raf); clearTimeout(J.aterminar);
   Object.keys(notasSoando).forEach(function (m) { somDesligar(Number(m)); });
   if (P()) P().parar();
@@ -2974,6 +3137,15 @@ async function restaurarBackup(texto) {
 function iniciar() {
   ligarEntrada();
   $("#pv-sair").addEventListener("click", sair);
+  el("pv-mic-btn").addEventListener("click", function () {
+    el("pv-mic-btn").hidden = true;
+    MicIn.iniciar({
+      nota: function (m, e, t, atraso) { if (J.estado === "jogando" || J.estado === "pausado") { ouviu(m); aoTocar(m, "mic", atraso); } },
+      grave: function () { el("pv-mic-ouvi").textContent = "Nota grave demais: toque a partir do Dó central"; },
+      nivel: function (v) { el("pv-mic-nivel").style.width = Math.min(100, Math.round(Math.sqrt(v) * 260)) + "%"; },
+      calibrado: function () { el("pv-mic-ouvi").textContent = ""; }
+    }, 800).then(function (r) { if (r && r.erro) { mostrarMsg(r.erro, "erro"); el("pv-mic-btn").hidden = false; } });
+  });
   window.addEventListener("resize", function () { if (J.estado !== "config" && !el("pv-jogo").hidden) { ajustarCanvas(); montarTeclado(); rotularTeclas(); } });
   document.querySelectorAll("#abas-diario .aba-btn").forEach(function (b) { b.addEventListener("click", function () { DD.vista = b.dataset.v; renderDiario(); }); });
   document.addEventListener("mt:tela", function (e) {
@@ -2992,7 +3164,8 @@ function iniciar() {
     if (!tb.value.trim()) { sb.textContent = "Cole o texto do backup na caixa antes de restaurar."; return; }
     try { sb.textContent = await restaurarBackup(tb.value); } catch (e) { sb.textContent = "Não foi possível restaurar o backup."; }
   });
-  document.addEventListener("visibilitychange", function () { if (document.hidden && (J.estado === "jogando")) { J.estado = "pausado"; J.pausaInfo = { tipo: "fundo" }; mostrarMsg("Exercício pausado ao sair do aplicativo. Toque a nota pedida para continuar.", "info"); } });
+  document.addEventListener("visibilitychange", function () { if (document.hidden && J.entrada === "microfone" && MicIn.ativo()) { MicIn.parar(); el("pv-mic-btn").hidden = false; el("pv-mic-ouvi").textContent = "Microfone desligado"; }
+    if (document.hidden && (J.estado === "jogando")) { J.estado = "pausado"; J.pausaInfo = { tipo: "fundo" }; mostrarMsg(J.entrada === "microfone" ? "Exercício pausado ao sair do aplicativo. Toque em Reativar microfone e toque a nota pedida." : "Exercício pausado ao sair do aplicativo. Toque a nota pedida para continuar.", "info"); } });
   ["piano", "musica"].forEach(function (tela) {
     const alvo = document.getElementById("tela-" + tela);
     alvo.addEventListener("pointerdown", function () { registrarAtividade(tela === "piano" ? "piano" : "teoria"); }, true);
@@ -3003,7 +3176,7 @@ function iniciar() {
         if (EXERCICIOS.some(function (e) { return e.id === s.exercicio; })) CFG.exercicio = s.exercicio;
         if (NIVEIS[s.nivel]) CFG.nivel = s.nivel;
         if (s.modo === "treino" || s.modo === "avaliacao") CFG.modo = s.modo;
-        CFG.auto = s.auto !== false; CFG.aviso = typeof s.aviso === "string" ? s.aviso : "";
+        CFG.auto = s.auto !== false; CFG.aviso = typeof s.aviso === "string" ? s.aviso : ""; CFG.entrada = s.entrada === "virtual" ? "virtual" : "microfone";
       }
       renderConfig();
     }).catch(function () { renderConfig(); });
@@ -3019,7 +3192,8 @@ window.MTVisual = {
     tocar: function (m) { aoTocar(m); setTimeout(function () { aoSoltar(m); }, 30); },
     iniciar: iniciarExercicio, bpm: function () { return J.bpm; },
     gerar: function (id, nv) { return GERADORES[id](nv).map(function (e) { return { beat: e.beat, notas: e.notas, nomes: e.nomes, titulo: e.titulo }; }); },
-    cfg: CFG
+    cfg: CFG,
+    micTeste: function (ms) { const log = []; MicIn.iniciar({ nota: function (m, e, t) { log.push({ m: m, t: Math.round(t) }); }, grave: function () { log.push({ m: -1, t: 0 }); } }, 1500); return new Promise(function (r) { setTimeout(function () { MicIn.parar(); r(log); }, ms); }); }
   }
 };
 })();
