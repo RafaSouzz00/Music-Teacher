@@ -2528,14 +2528,26 @@ const MicIn = (function () {
     }
     if (pend.length && agora - pendT >= GRUPO) { emitir(E, agora); pend = []; }
   }
+  function modoAudio(tipo) { try { if (navigator.audioSession) navigator.audioSession.type = tipo; } catch (e) {} }
+  async function pedirMicrofone() {
+    /* 1ª tentativa: sem processamento do iOS (melhor para ouvir notas). 2ª: pedido simples. */
+    try { return await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); }
+    catch (e1) {
+      const n = e1 && e1.name;
+      if (n === "NotAllowedError" || n === "SecurityError" || n === "NotFoundError") throw e1;
+      return await navigator.mediaDevices.getUserMedia({ audio: true });
+    }
+  }
   async function iniciar(callbacks, calibMs) {
     cb = callbacks || {};
     try {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return { erro: "O microfone não está disponível neste navegador." };
+      /* O piano deixa o áudio do iPhone em modo "somente reprodução", que bloqueia o microfone. */
+      modoAudio("play-and-record");
       const AC = window.AudioContext || window.webkitAudioContext;
       ac = new AC();
       if (ac.state === "suspended") { try { await ac.resume(); } catch (e) {} }
-      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+      stream = await pedirMicrofone();
       an = ac.createAnalyser(); an.fftSize = 8192; an.smoothingTimeConstant = 0; an.minDecibels = -140; an.maxDecibels = 0;
       ac.createMediaStreamSource(stream).connect(an);
       dB = new Float32Array(an.frequencyBinCount); tempo = new Float32Array(an.fftSize);
@@ -2545,14 +2557,15 @@ const MicIn = (function () {
       return { ok: true };
     } catch (e) {
       limpar();
-      const n = e && e.name;
+      const n = (e && e.name) || "Erro", det = (e && e.message) ? e.message : "";
       if (n === "NotAllowedError" || n === "SecurityError") return { erro: "Permissão do microfone negada. Permita o acesso nos ajustes do iPhone e tente de novo." };
       if (n === "NotFoundError") return { erro: "Nenhum microfone foi encontrado." };
-      return { erro: "Não foi possível acessar o microfone." };
+      if (n === "NotReadableError") return { erro: "O microfone está ocupado por outro aplicativo ou recurso. Feche outros apps que usam áudio e tente de novo. (" + n + (det ? ": " + det : "") + ")" };
+      return { erro: "Não foi possível acessar o microfone. Motivo técnico: " + n + (det ? " — " + det : "") + "." };
     }
   }
   function limpar() {
-    ligado = false; cancelAnimationFrame(raf); raf = 0;
+    ligado = false; cancelAnimationFrame(raf); raf = 0; modoAudio("playback");
     if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
     if (ac) { try { ac.close(); } catch (e) {} ac = null; }
     an = null; calib = null; pend = [];
