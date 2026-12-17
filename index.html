@@ -2544,10 +2544,11 @@ const MicIn = (function () {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return { erro: "O microfone não está disponível neste navegador." };
       /* O piano deixa o áudio do iPhone em modo "somente reprodução", que bloqueia o microfone. */
       modoAudio("play-and-record");
+      const pedido = pedirMicrofone(); /* primeiro, ainda dentro do toque do usuário (exigência do iOS) */
       const AC = window.AudioContext || window.webkitAudioContext;
       ac = new AC();
+      stream = await pedido;
       if (ac.state === "suspended") { try { await ac.resume(); } catch (e) {} }
-      stream = await pedirMicrofone();
       an = ac.createAnalyser(); an.fftSize = 8192; an.smoothingTimeConstant = 0; an.minDecibels = -140; an.maxDecibels = 0;
       ac.createMediaStreamSource(stream).connect(an);
       dB = new Float32Array(an.frequencyBinCount); tempo = new Float32Array(an.fftSize);
